@@ -199,6 +199,12 @@ tbody tr:hover { background: var(--head); }
 .count { min-height: 28px; margin-bottom: 10px; color: var(--muted); font-size: 13px; }
 .empty { padding: 34px 16px; color: var(--muted); text-align: center; }
 .err { min-height: 20px; margin-top: 9px; color: var(--danger); font-size: 14px; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; }
+.page-btn { min-width: 40px; min-height: 38px; padding: 6px 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.page-btn:hover:not(:disabled) { border-color: var(--brand-2); background: var(--head); }
+.page-btn:disabled { cursor: default; opacity: .55; }
+.page-btn.is-current { border-color: var(--brand); background: var(--brand); color: #fff; }
+.page-ellipsis { padding: 0 3px; color: var(--muted); }
 
 /* Login */
 .login-wrap {
@@ -267,6 +273,7 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
 .qualification-card + .qualification-card { margin-top: 12px; }
 .qualification-card h4 { margin: 0 0 8px; font-size: 14px; }
 .detail-empty { margin: 0; color: var(--muted); }
+.form-notes { margin-top: 10px; }
 .detail-notes { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .detail-notes p { margin: 6px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 

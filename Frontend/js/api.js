@@ -10,20 +10,12 @@ const USE_MOCK = true;
 
 const GRADES = ['الثامنة','السابعة','الخامسة','الرابعة','الثالثة','الأولى','القطاع الثالث','القطاع الثاني','القطاع الأول'];
 
-/* حقل الموظف (أسماء المفاتيح):
-   formNo, name, grade, state, fileNo, hireDate, letterNo, letterDate, birthDate, certNo, certDate,
-   promotions: {الثامنة:'تاريخ', ...},
-   qualifications: [{degree, major, university, gradDate}],
-   marital, children, notes */
+/* حقل الموظف:
+   البيانات الأساسية، الترقيات، المؤهلات، التدريب، الإجازات،
+   الانتداب/الإلحاق، الأسرة، السجلات، العمل السابق، والاعتماد. */
 
-const MOCK = [
-  {formNo:1701,name:'موظف تجريبي أ',grade:'السابعة',state:'الخرطوم',hireDate:'2012-01-08',promotions:{'الثامنة':'2016-01-08','السابعة':'2022-10-23'}},
-  {formNo:1702,name:'موظفة تجريبية ب',grade:'السابعة',state:'كسلا',hireDate:'2014-01-03',promotions:{'الثامنة':'2018-01-02','السابعة':'2022-10-23'}},
-  {formNo:1724,name:'موظف تجريبي ج',grade:'الخامسة',state:'سنار',hireDate:'2013-01-08',promotions:{'الثامنة':'2007-01-08','الخامسة':'2022-11-21'}},
-  {formNo:1745,name:'موظف تجريبي د',grade:'الخامسة',state:'الخرطوم',hireDate:'2007-02-04',promotions:{'الثامنة':'2011-02-04','الخامسة':'2022-11-21'}},
-  {formNo:2353,name:'موظف تجريبي هـ',grade:'الأولى',state:'الشمالية',hireDate:'1991-01-11',promotions:{'الثالثة':'2015-01-01','الأولى':'2022-11-29'}},
-  {formNo:2365,name:'موظف تجريبي و',grade:'الثالثة',state:'غرب دارفور',hireDate:'2023-11-06',promotions:{'الثالثة':'2023-06-11'}}
-];
+// Local sample records are loaded by index.html; never place production personnel data here.
+const MOCK = window.MOCK_EMPLOYEES || [];
 
 const delay = ms => new Promise(r => setTimeout(r, ms));
 const tok = () => sessionStorage.getItem('token');
