@@ -5,7 +5,12 @@
   "description": "نظام أسبقيات الترقيات - باك إند محلي",
   "scripts": {
     "start": "node server/server.js",
-    "set-password": "node server/set-password.js"
+    "init-db": "node server/init-db.js",
+    "create-user": "node server/create-user.js"
   },
-  "dependencies": { "express": "^4.19.2" }
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.19.2",
+    "mssql": "^12.8.7"
+  }
 }

@@ -34,7 +34,7 @@
     <div class="count" id="count" aria-live="polite"></div>
     <div class="wrap">
       <table>
-        <thead><tr><th>رقم الاستمارة</th><th>الاسم</th><th>الدرجة الحالية</th><th>الولاية</th><th>تاريخ التعيين</th><th>آخر ترقية</th></tr></thead>
+        <thead><tr><th>رقم الأسبقية</th><th>رقم الاستمارة</th><th>الاسم</th><th>الدرجة</th><th>الولاية</th><th>تاريخ التعيين</th><th>آخر ترقية</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -47,9 +47,7 @@
     <div class="dlg-head"><h2>إضافة موظف جديد</h2><button type="button" class="btn-ghost" id="x">✕</button></div>
     <div class="dlg-body">
       <fieldset><legend>البيانات الأساسية</legend><div class="grid" id="basic"></div></fieldset>
-      <fieldset><legend>الترقيات (تاريخ كل درجة)</legend><div class="grid" id="promos"></div></fieldset>
-      <fieldset><legend>المؤهلات</legend><div id="quals"></div></fieldset>
-      <fieldset><legend>الحالة الاجتماعية والملاحظات</legend><div class="grid" id="family"></div></fieldset>
+      <fieldset><legend>المؤهلات</legend><div id="quals"></div><button type="button" class="btn-ghost" id="addQualification">إضافة مؤهل</button></fieldset>
       <div class="err" id="ferr"></div>
     </div>
     <div class="dlg-foot"><button type="button" class="btn" id="save">حفظ</button><button type="button" class="btn-ghost" id="cancel">إلغاء</button></div>

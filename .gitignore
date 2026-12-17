@@ -1,4 +1,5 @@
 node_modules/
+.env
 data/
 data_backup/
 tools/staging/
@@ -7,3 +8,8 @@ tools/staging/
 *.db-shm
 *.xlsx
 *.xls
+node_modules/
+**/node_modules/
+**/*.xlsx
+**/*.xls
+**/*.xlsm

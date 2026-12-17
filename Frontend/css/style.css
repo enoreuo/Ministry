@@ -266,9 +266,8 @@ dialog::backdrop { background: rgb(10 25 38 / 62%); backdrop-filter: blur(3px); 
 fieldset { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
-.qrow { display: grid; grid-template-columns: 110px repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; margin-bottom: 12px; }
+.qrow { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 2fr) auto; align-items: end; gap: 10px; margin-bottom: 12px; }
 .qrow:last-child { margin-bottom: 0; }
-.qrow b { padding-bottom: 9px; font-size: 14px; }
 
 .detail-section { margin: 8px 0 18px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
 .detail-section h3 { margin: 0 0 12px; color: var(--brand-2); font-size: 16px; }
@@ -306,7 +305,7 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
   .filters .f-name { grid-column: 1 / -1; }
   .filters #reset { grid-column: 1 / -1; }
   .qrow { grid-template-columns: 1fr 1fr; }
-  .qrow b { grid-column: 1 / -1; padding: 0; }
+  .qrow button { grid-column: 1 / -1; }
 }
 
 @media (max-width: 480px) {
@@ -327,7 +326,7 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
   .dlg-head, .dlg-foot { padding-inline: 16px; }
   .dlg-body { padding-inline: 16px; }
   .grid, .qrow { grid-template-columns: 1fr; }
-  .qrow b { grid-column: auto; }
+  .qrow button { grid-column: auto; }
   .login-box { padding: 26px 20px; }
 }
 

@@ -1,40 +1,83 @@
-/* ===== كل اتصالات الباك إند في هذا الملف فقط =====
-   الواجهة متصلة بالسيرفر، ونمط USE_MOCK معطّل.
-   العقد المتفق عليه (للزميل):
-   POST /api/login       body:{username,password}  -> {token}  أو 401
-   GET  /api/employees   ?q=الاسم&formNo=رقم&grade=الدرجة -> [{...موظف}] (الترتيب يحدده الباك إند)
-   POST /api/employees   body: كائن الموظف (الحقول أدناه)  -> الموظف المضاف
-   الترويسة بعد الدخول: Authorization: Bearer <token>
-*/
-const USE_MOCK = false;
-
-const GRADES = ['التاسعة','الثامنة','السابعة','السادسة','الخامسة','الرابعة','الثالثة','الثانية','الأولى','القطاع الثالث الخاص','القطاع الثاني الخاص','القطاع الأول الخاص'];
-
-/* حقل الموظف:
-   البيانات الأساسية، الترقيات، المؤهلات، التدريب، الإجازات،
-   الانتداب/الإلحاق، الأسرة، السجلات، العمل السابق، والاعتماد. */
-
 const tok = () => sessionStorage.getItem('token');
-const hdr = () => ({'Content-Type':'application/json', 'Authorization':'Bearer ' + tok()});
+const hdr = () => ({ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok() });
 
-async function login(username, password){
-  const r = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
-  if (!r.ok) throw new Error('اسم المستخدم أو كلمة المرور غير صحيحة');
-  sessionStorage.setItem('token',(await r.json()).token); return true;
+async function apiFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (_error) {
+    throw new Error('تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مجدداً');
+  }
 }
-function logout(){ sessionStorage.removeItem('token'); location.href='login.html'; }
-function requireLogin(){ if(!tok()) location.href='login.html'; }
 
-async function getEmployees({q='',formNo='',grade=''}={}){
-  const p = new URLSearchParams({q,formNo,grade});
-  const r = await fetch('/api/employees?'+p,{headers:hdr()});
-  if (r.status===401) return logout();
-  if (!r.ok) throw new Error('تعذّر تحميل البيانات');
-  return r.json();
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch (_error) {
+    throw new Error('استجابة الخادم غير صالحة');
+  }
 }
-async function addEmployee(emp){
-  const r = await fetch('/api/employees',{method:'POST',headers:hdr(),body:JSON.stringify(emp)});
-  const result = await r.json();
-  if (!r.ok) throw new Error(result && result.error ? result.error : 'تعذّر حفظ الموظف');
+
+async function login(username, password) {
+  const response = await apiFetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  const result = await readJson(response);
+  if (!response.ok) throw new Error(result.error || 'تعذر تسجيل الدخول');
+  sessionStorage.setItem('token', result.token);
+  sessionStorage.setItem('role', result.role);
+  sessionStorage.setItem('displayName', result.displayName);
+  return result;
+}
+
+function logout() {
+  sessionStorage.removeItem('token');
+  sessionStorage.removeItem('role');
+  sessionStorage.removeItem('displayName');
+  location.href = 'login.html';
+}
+
+function requireRole(role) {
+  if (!tok() || sessionStorage.getItem('role') !== role) {
+    location.replace('login.html');
+    return false;
+  }
+  return true;
+}
+
+async function getEmployees({ q = '', formNo = '', grade = '', page = 1, pageSize = 25 } = {}) {
+  const params = new URLSearchParams({ q, formNo, grade, page, pageSize });
+  const response = await apiFetch('/api/employees?' + params, { headers: hdr() });
+  if (response.status === 401) return logout();
+  const result = await readJson(response);
+  if (!response.ok) throw new Error(result.error || 'تعذّر تحميل البيانات');
+  return { items: result.items, total: result.total };
+}
+
+async function getGrades() {
+  const response = await apiFetch('/api/grades', { headers: hdr() });
+  if (response.status === 401) return logout();
+  const result = await readJson(response);
+  if (!response.ok) throw new Error(result.error || 'تعذّر تحميل الدرجات');
+  return result;
+}
+
+async function getEmployee(id) {
+  const response = await apiFetch('/api/employees/' + encodeURIComponent(id), { headers: hdr() });
+  if (response.status === 401) return logout();
+  const result = await readJson(response);
+  if (!response.ok) throw new Error(result.error || 'تعذّر تحميل ملف الموظف');
+  return result;
+}
+
+async function addEmployee(employee) {
+  const response = await apiFetch('/api/employees', {
+    method: 'POST',
+    headers: hdr(),
+    body: JSON.stringify(employee)
+  });
+  const result = await readJson(response);
+  if (!response.ok) throw new Error(result && result.error ? result.error : 'تعذّر حفظ الموظف');
   return result;
 }

@@ -1,261 +1,302 @@
-requireLogin();
-const $ = id => document.getElementById(id);
-const fmt = d => d ? (/^\d{4}$/.test(String(d)) ? String(d) : new Date(d).toLocaleDateString('ar-EG-u-nu-latn',{year:'numeric',month:'2-digit',day:'2-digit'})) : '—';
-
-/* ---- القائمة والبحث ---- */
-GRADES.forEach(g => $('fg').insertAdjacentHTML('beforeend', `<option>${g}</option>`));
-const PAGE_SIZE = 25;
-let timer, currentEmployees = [], currentPage = 1;
-
-const renderPagination = totalPages => {
-  const pagination = $('pagination');
-  if (totalPages <= 1) {
-    pagination.innerHTML = '';
-    return;
-  }
-
-  const button = (page, label, disabled = false, current = false) =>
-    `<button type="button" class="page-btn${current ? ' is-current' : ''}" data-page="${page}"${disabled ? ' disabled' : ''}${current ? ' aria-current="page"' : ''} aria-label="${label}">${label}</button>`;
-  let start = Math.max(1, currentPage - 2);
-  let end = Math.min(totalPages, start + 4);
-  start = Math.max(1, end - 4);
-  const pages = [];
-
-  if (start > 1) {
-    pages.push(button(1, '1', false, currentPage === 1));
-    if (start > 2) pages.push('<span class="page-ellipsis" aria-hidden="true">…</span>');
-  }
-  for (let page = start; page <= end; page++) {
-    if (page === 1 && start > 1) continue;
-    pages.push(button(page, String(page), false, page === currentPage));
-  }
-  if (end < totalPages) {
-    if (end < totalPages - 1) pages.push('<span class="page-ellipsis" aria-hidden="true">…</span>');
-    pages.push(button(totalPages, String(totalPages), false, currentPage === totalPages));
-  }
-
-  pagination.innerHTML = [
-    button(currentPage - 1, 'السابق', currentPage === 1),
-    ...pages,
-    button(currentPage + 1, 'التالي', currentPage === totalPages)
-  ].join('');
-};
-
-const renderEmployees = () => {
-  const total = currentEmployees.length;
-  const totalPages = Math.ceil(total / PAGE_SIZE);
-  currentPage = Math.min(currentPage, Math.max(totalPages, 1));
-  const start = (currentPage - 1) * PAGE_SIZE;
-  const visibleEmployees = currentEmployees.slice(start, start + PAGE_SIZE);
-
-  $('count').textContent = total
-    ? `عدد نتائج البحث: ${total} — عرض ${start + 1} إلى ${start + visibleEmployees.length}`
-    : 'عدد نتائج البحث: 0';
-  $('rows').innerHTML = visibleEmployees.length ? visibleEmployees.map((e, index) => {
-    const last = Object.values(e.promotions||{}).filter(Boolean).sort().pop();
-    return `<tr class="employee-row" data-employee-index="${start + index}" tabindex="0" aria-label="عرض ملف الموظف ${esc(e.name)}" aria-haspopup="dialog"><td>${esc(e.formNo??'')}</td><td>${esc(e.name)}</td><td>${esc(e.grade)}</td><td>${esc(e.state||'—')}</td><td>${fmt(e.hireDate)}</td><td>${fmt(last)}</td></tr>`;
-  }).join('') : '<tr><td colspan="6" class="empty">لا توجد نتائج</td></tr>';
-  renderPagination(totalPages);
-};
-
-const load = async () => {
-  currentPage = 1;
-  $('rows').innerHTML = '<tr><td colspan="6" class="empty">جارٍ التحميل...</td></tr>';
-  $('pagination').innerHTML = '';
-  try {
-    const list = await getEmployees({q:$('q').value.trim(), formNo:$('fno').value.trim(), grade:$('fg').value});
-    currentEmployees = list;
-    renderEmployees();
-  } catch (e) {
-    currentEmployees = [];
-    $('count').textContent = '';
-    $('rows').innerHTML = `<tr><td colspan="6" class="empty">${esc(e.message)}</td></tr>`;
-  }
-};
-const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-
-function detailItem(label, value) {
-  const shown = value === null || value === undefined || value === '' ? '—' : value;
-  return `<div class="detail-item"><span>${esc(label)}</span><strong>${esc(shown)}</strong></div>`;
+function esc(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[character]));
 }
 
-function optionalDetail(label, value, format = value => value) {
-  return value === null || value === undefined || value === '' ? '' : detailItem(label, format(value));
+function fmt(value) {
+  if (!value) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+  if (!match) return String(value);
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-function detailSection(title, items) {
-  const content = items.filter(Boolean).join('');
-  return content ? `<section class="detail-section"><h3>${esc(title)}</h3><div class="detail-grid">${content}</div></section>` : '';
-}
+if (requireRole('hr')) initializeEmployeePage();
 
-function showEmployee(index) {
-  const employee = currentEmployees[index];
-  if (!employee) return;
+async function initializeEmployeePage() {
+  const $ = id => document.getElementById(id);
+  const PAGE_SIZE = 25;
+  const DEGREE_TYPES = ['بكالوريوس', 'دبلوم عالي', 'ماجستير', 'دكتوراه'];
+  let grades = [];
+  let timer;
+  let requestNumber = 0;
+  let currentEmployees = [];
+  let currentPage = 1;
+  let total = 0;
 
-  const promotions = employee.promotions || {};
-  const qualifications = Array.isArray(employee.qualifications) ? employee.qualifications : [];
-  const training = employee.training || {};
-  const unpaidLeave = Array.isArray(employee.unpaidLeave) ? employee.unpaidLeave : [];
-  $('employeeTitle').textContent = `ملف الموظف: ${employee.name || ''}`;
-  $('employeeDetails').innerHTML = `
-    <section class="detail-section">
-      <h3>البيانات الأساسية</h3>
-      <div class="detail-grid">
-        ${detailItem('رقم الاستمارة', employee.formNo)}
-        ${detailItem('النمرة بالحاسوب', employee.computerNo)}
-        ${detailItem('النمرة في الكابنت', employee.cabinetNo)}
-        ${detailItem('الاسم', employee.name)}
-        ${detailItem('الدرجة', employee.grade)}
-        ${detailItem('الولاية', employee.state)}
-        ${detailItem('رقم الفهرست', employee.fileNo)}
-        ${detailItem('تاريخ التعيين', fmt(employee.hireDate))}
-        ${detailItem('رقم الخطاب', employee.letterNo)}
-        ${detailItem('تاريخ الخطاب', fmt(employee.letterDate))}
-        ${detailItem('تاريخ الميلاد', fmt(employee.birthDate))}
-        ${detailItem('رقم الشهادة', employee.certNo)}
-        ${detailItem('تاريخ الاستخراج', fmt(employee.certDate))}
-      </div>
-    </section>
-    ${detailSection('تواريخ الترقيات', GRADES.map(grade => optionalDetail(grade, promotions[grade], fmt)))}
-    <section class="detail-section">
-      <h3>المؤهلات</h3>
-      ${qualifications.length ? qualifications.map(qualification => `
-        <div class="qualification-card">
-          <h4>${esc(qualification.degree || 'مؤهل')}</h4>
-          <div class="detail-grid">
-            ${detailItem('التخصص', qualification.major)}
-            ${detailItem('الجامعة', qualification.university)}
-            ${detailItem('تاريخ التخرج', fmt(qualification.gradDate))}
-          </div>
-        </div>
-      `).join('') : '<p class="detail-empty">لا توجد مؤهلات مسجلة.</p>'}
-    </section>
-    ${detailSection('الدورات التدريبية', [
-      optionalDetail('الدورة الداخلية', training.internalCourse),
-      optionalDetail('تاريخ الدورة الداخلية', training.internalDate, fmt),
-      optionalDetail('الدورة الخارجية', training.externalCourse),
-      optionalDetail('التاريخ / الدولة', training.externalDetails)
-    ])}
-    ${detailSection('الإجازة بدون أجر', unpaidLeave.map(leave => optionalDetail(leave.year, leave.date, fmt)))}
-    ${detailSection('الانتداب والإلحاق', [
-      optionalDetail('جهة الانتداب', employee.deputationEntity),
-      optionalDetail('تاريخ الانتداب', employee.deputationDate, fmt),
-      optionalDetail('مدة الانتداب', employee.deputationDuration),
-      optionalDetail('جهة الإلحاق', employee.attachmentEntity),
-      optionalDetail('تاريخ الإلحاق', employee.attachmentDate, fmt),
-      optionalDetail('مدة الإلحاق', employee.attachmentDuration)
-    ])}
-    <section class="detail-section">
-      <h3>الحالة الاجتماعية</h3>
-      <div class="detail-grid">
-        ${detailItem('الحالة الاجتماعية', employee.marital)}
-        ${detailItem('عدد الأبناء', employee.children)}
-        ${detailItem('ذكور', employee.sons)}
-        ${detailItem('إناث', employee.daughters)}
-      </div>
-    </section>`;
-  $('employeeDetails').insertAdjacentHTML('beforeend', `
-    ${detailSection('الملحوظات والمفقودات', [
-      optionalDetail('ملحوظات', employee.notes),
-      optionalDetail('مفقودات', employee.missingItems),
-      optionalDetail('الترقيات لـــ', employee.promotionPending),
-      optionalDetail('ترقية إلى الدرجة الأولى', employee.promotionToFirstGrade)
-    ])}
-    ${detailSection('الشهادات وسجل الخدمة', [
-      optionalDetail('شهادات', employee.certificates),
-      optionalDetail('الفهرست', employee.indexDetails),
-      optionalDetail('سجل الخدمة', employee.serviceRecord),
-      optionalDetail('حالة الاكتمال', employee.completionStatus),
-      optionalDetail('أخرى', employee.otherDetails)
-    ])}
-    ${detailSection('أماكن العمل السابقة', [
-      optionalDetail('ولايات', employee.previousWorkStates),
-      optionalDetail('أخرى', employee.previousWorkOther)
-    ])}
-    ${detailSection('الاعتماد', [
-      optionalDetail('الاعتماد', employee.approval),
-      optionalDetail('حرر بواسطة', employee.preparedBy),
-      optionalDetail('روجع بواسطة', employee.reviewedBy)
-    ])}`);
-  $('employeeDialog').showModal();
-}
-
-$('rows').addEventListener('click', event => {
-  const row = event.target.closest('tr[data-employee-index]');
-  if (row) showEmployee(Number(row.dataset.employeeIndex));
-});
-$('rows').addEventListener('keydown', event => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  const row = event.target.closest('tr[data-employee-index]');
-  if (row) {
-    event.preventDefault();
-    showEmployee(Number(row.dataset.employeeIndex));
+  function detailItem(label, value) {
+    const shown = value === null || value === undefined || value === '' ? '—' : value;
+    return `<div class="detail-item"><span>${esc(label)}</span><strong>${esc(shown)}</strong></div>`;
   }
-});
-$('pagination').addEventListener('click', event => {
-  const button = event.target.closest('button[data-page]');
-  if (!button || button.disabled) return;
-  currentPage = Number(button.dataset.page);
-  renderEmployees();
-});
-$('closeEmployee').onclick = $('closeEmployeeFooter').onclick = () => $('employeeDialog').close();
 
-['q','fno'].forEach(id => $(id).oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); });
-$('fg').onchange = load;
-$('reset').onclick = () => { $('q').value = $('fno').value = $('fg').value = ''; load(); };
+  function detailSection(title, fields) {
+    const items = fields.map(([label, value, isDate]) =>
+      detailItem(label, isDate ? fmt(value) : value)
+    ).join('');
+    return `<section class="detail-section"><h3>${esc(title)}</h3><div class="detail-grid">${items}</div></section>`;
+  }
 
-/* ---- استمارة الإضافة ---- */
-const BASIC = [['formNo','رقم الاستمارة','number',1],['name','الاسم الرباعي','text',1],['grade','الدرجة الحالية','grade',1],['state','الولاية'],['fileNo','رقم الفهرست'],['hireDate','تاريخ التعيين','date'],['letterNo','رقم الخطاب'],['letterDate','تاريخ الخطاب','date'],['birthDate','تاريخ الميلاد','date'],['certNo','رقم الشهادة'],['certDate','تاريخ الاستخراج','date']];
-const DEGREES = ['بكالوريوس','دبلوم عالي','ماجستير','دكتوراة'];
-const renderFields = fields => fields.map(([key,label,type='text',required]) => {
-  const labelHtml = `<label for="${key}">${label}${required ? ' <span style="color:var(--danger)">*</span>' : ''}</label>`;
-  if (type === 'grade') return `<div>${labelHtml}<select id="${key}" name="${key}"${required ? ' required' : ''}><option value="">اختر...</option>${GRADES.map(grade => `<option>${grade}</option>`).join('')}</select></div>`;
-  if (type === 'textarea') return `<div>${labelHtml}<textarea id="${key}" name="${key}" rows="2"></textarea></div>`;
-  return `<div>${labelHtml}<input id="${key}" name="${key}" type="${type}"${required ? ' required' : ''}></div>`;
-}).join('');
-
-$('basic').innerHTML = renderFields(BASIC);
-$('promos').innerHTML = GRADES.map(g => `<div><label for="promo_${g}">${g}</label><input id="promo_${g}" type="date" name="promo_${g}"></div>`).join('');
-$('quals').innerHTML = DEGREES.map((d,i) => `<div class="qrow"><b>${d}</b><div><label>التخصص</label><input name="q${i}_major"></div><div><label>الجامعة</label><input name="q${i}_uni"></div><div><label>تاريخ التخرج</label><input type="date" name="q${i}_date"></div></div>`).join('');
-$('family').innerHTML = `
-  <div><label for="marital">الحالة الاجتماعية</label><select id="marital" name="marital">
-    <option value="—">—</option><option>أعزب/عزباء</option><option>متزوج/ة</option><option>أرمل/ة</option><option>مطلق/ة</option>
-  </select></div>
-  <div><label for="children">عدد الأبناء</label><input id="children" name="children" type="number" min="0"></div>
-  <div class="form-notes"><label for="notes">ملاحظات</label><textarea id="notes" name="notes" rows="3"></textarea></div>`;
-
-const dlg = $('dlg'), form = $('form');
-$('addBtn').onclick = () => { form.reset(); $('ferr').textContent = ''; dlg.showModal(); };
-$('x').onclick = $('cancel').onclick = () => dlg.close();
-
-$('save').onclick = async () => {
-  const f = new FormData(form), v = k => (f.get(k) || '').toString().trim();
-  if (!v('formNo') || !v('name') || !v('grade')) { $('ferr').textContent = 'الرجاء تعبئة: رقم الاستمارة، الاسم، الدرجة'; return; }
-  const maxYear = new Date().getFullYear() + 1;
-  const dateFields = [
-    ['hireDate','تاريخ التعيين'], ['letterDate','تاريخ الخطاب'], ['birthDate','تاريخ الميلاد'], ['certDate','تاريخ الاستخراج'],
-    ...GRADES.map(grade => [`promo_${grade}`,`تاريخ الترقية (${grade})`]),
-    ...DEGREES.map((degree,index) => [`q${index}_date`,`تاريخ التخرج (${degree})`])
-  ];
-  for (const [key,label] of dateFields) {
-    const date = v(key);
-    if (!date) continue;
-    const match = /^(\d{4})-\d{2}-\d{2}$/.exec(date);
-    const year = match ? Number(match[1]) : NaN;
-    if (!match || year < 1940 || year > maxYear) {
-      $('ferr').textContent = `${label}: يجب إدخال تاريخ بصيغة YYYY-MM-DD وسنة بين 1940 و${maxYear}`;
+  function renderPagination() {
+    const pagination = $('pagination');
+    const totalPages = Math.ceil(total / PAGE_SIZE);
+    if (totalPages <= 1) {
+      pagination.innerHTML = '';
       return;
     }
+    const button = (page, label, disabled = false, current = false) =>
+      `<button type="button" class="page-btn${current ? ' is-current' : ''}" data-page="${page}"${disabled ? ' disabled' : ''}${current ? ' aria-current="page"' : ''} aria-label="${esc(label)}">${esc(label)}</button>`;
+    let start = Math.max(1, currentPage - 2);
+    let end = Math.min(totalPages, start + 4);
+    start = Math.max(1, end - 4);
+    const pages = [];
+    if (start > 1) {
+      pages.push(button(1, '1', false, currentPage === 1));
+      if (start > 2) pages.push('<span class="page-ellipsis" aria-hidden="true">…</span>');
+    }
+    for (let page = start; page <= end; page++) {
+      if (page === 1 && start > 1) continue;
+      pages.push(button(page, String(page), false, page === currentPage));
+    }
+    if (end < totalPages) {
+      if (end < totalPages - 1) pages.push('<span class="page-ellipsis" aria-hidden="true">…</span>');
+      pages.push(button(totalPages, String(totalPages), false, currentPage === totalPages));
+    }
+    pagination.innerHTML = [
+      button(currentPage - 1, 'السابق', currentPage === 1),
+      ...pages,
+      button(currentPage + 1, 'التالي', currentPage === totalPages)
+    ].join('');
   }
-  const emp = { formNo:v('formNo'), name:v('name'), grade:v('grade'), state:v('state'), fileNo:v('fileNo'), hireDate:v('hireDate'), letterNo:v('letterNo'), letterDate:v('letterDate'), birthDate:v('birthDate'), certNo:v('certNo'), certDate:v('certDate'),
-    promotions: Object.fromEntries(GRADES.map(g => [g, v('promo_'+g)]).filter(([,d]) => d)),
-    qualifications: DEGREES.map((d,i) => ({degree:d, major:v(`q${i}_major`), university:v(`q${i}_uni`), gradDate:v(`q${i}_date`)})).filter(q => q.major || q.university || q.gradDate),
-    marital:v('marital'), children:v('children') ? +v('children') : null, notes:v('notes') };
-  $('save').disabled = true;
-  try { await addEmployee(emp); dlg.close(); load(); toast('تمت إضافة الموظف بنجاح'); }
-  catch (e) { $('ferr').textContent = e.message; }
-  $('save').disabled = false;
-};
-function toast(m){ const t = $('toast'); t.textContent = m; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2500); }
 
-load();
+  function renderEmployees() {
+    const start = total ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
+    const end = start + currentEmployees.length - 1;
+    $('count').textContent = total
+      ? `عدد نتائج البحث: ${total} — عرض ${start} إلى ${end}`
+      : 'عدد نتائج البحث: 0';
+    $('rows').innerHTML = currentEmployees.length ? currentEmployees.map((employee, index) =>
+      `<tr class="employee-row" data-employee-index="${index}" tabindex="0" aria-label="عرض ملف الموظف ${esc(employee.name)}" aria-haspopup="dialog">
+        <td>${esc(employee.rankNo)}</td><td>${esc(employee.formNo || '')}</td><td>${esc(employee.name)}</td>
+        <td>${esc(employee.grade || '')}</td><td>${esc(employee.state || '—')}</td>
+        <td>${esc(fmt(employee.hireDate))}</td><td>${esc(fmt(employee.lastPromotionDate))}</td></tr>`
+    ).join('') : '<tr><td colspan="7" class="empty">لا توجد نتائج</td></tr>';
+    renderPagination();
+  }
+
+  async function loadEmployees(resetPage) {
+    if (resetPage) currentPage = 1;
+    const sequence = ++requestNumber;
+    $('rows').innerHTML = '<tr><td colspan="7" class="empty">جارٍ التحميل...</td></tr>';
+    $('pagination').innerHTML = '';
+    try {
+      const result = await getEmployees({
+        q: $('q').value.trim(),
+        formNo: $('fno').value.trim(),
+        grade: $('fg').value,
+        page: currentPage,
+        pageSize: PAGE_SIZE
+      });
+      if (sequence !== requestNumber) return;
+      currentEmployees = result.items;
+      total = result.total;
+      renderEmployees();
+    } catch (error) {
+      if (sequence !== requestNumber) return;
+      currentEmployees = [];
+      total = 0;
+      $('count').textContent = '';
+      $('rows').innerHTML = `<tr><td colspan="7" class="empty">${esc(error.message)}</td></tr>`;
+    }
+  }
+
+  function showEmployee(index) {
+    const employee = currentEmployees[index];
+    if (!employee) return;
+    $('employeeTitle').textContent = `ملف الموظف: ${employee.name || ''}`;
+    $('employeeDetails').innerHTML = `
+      ${detailSection('البيانات الأساسية', [
+        ['رقم الأسبقية', employee.rankNo],
+        ['رقم الاستمارة', employee.formNo],
+        ['رقم الفهرست', employee.fileNo],
+        ['الاسم', employee.name],
+        ['الولاية', employee.state],
+        ['تاريخ الميلاد', employee.birthDate, true],
+        ['الدرجة', employee.grade],
+        ['تاريخ التعيين', employee.hireDate, true],
+        ['تاريخ آخر ترقية', employee.lastPromotionDate, true]
+      ])}
+      <section class="detail-section">
+        <h3>المؤهلات</h3>
+        ${employee.qualifications.length ? employee.qualifications.map(qualification => `
+          <div class="qualification-card">
+            <h4>${esc(qualification.degree)}</h4>
+            <div class="detail-grid">${detailItem('التخصص', qualification.major)}</div>
+          </div>`).join('') : '<p class="detail-empty">لا توجد مؤهلات مسجلة.</p>'}
+      </section>
+      ${detailSection('الملاحظات والمصدر', [
+        ['الملاحظات', employee.notes],
+        ['المصدر', employee.source]
+      ])}`;
+    $('employeeDialog').showModal();
+  }
+
+  function addQualificationRow() {
+    const row = document.createElement('div');
+    row.className = 'qrow';
+    row.innerHTML = `
+      <div><label>المؤهل</label><select class="qualification-degree">
+        <option value="">اختر...</option>
+        ${DEGREE_TYPES.map(degree => `<option value="${esc(degree)}">${esc(degree)}</option>`).join('')}
+      </select></div>
+      <div><label>التخصص</label><input class="qualification-major" maxlength="100"></div>
+      <button type="button" class="btn-ghost remove-qualification" aria-label="حذف المؤهل">حذف</button>`;
+    $('quals').appendChild(row);
+  }
+
+  function renderForm() {
+    const fields = [
+      ['name', 'الاسم', 'text', true],
+      ['formNo', 'رقم الاستمارة', 'text', true],
+      ['grade', 'الدرجة', 'grade', true],
+      ['state', 'الولاية', 'text'],
+      ['fileNo', 'رقم الفهرست', 'text'],
+      ['birthDate', 'تاريخ الميلاد', 'date'],
+      ['hireDate', 'تاريخ التعيين', 'date'],
+      ['lastPromotionDate', 'تاريخ آخر ترقية', 'date'],
+      ['notes', 'الملاحظات', 'textarea'],
+      ['source', 'المصدر', 'text']
+    ];
+    $('basic').innerHTML = fields.map(([key, label, type, required]) => {
+      const requiredMark = required ? ' <span style="color:var(--danger)">*</span>' : '';
+      const labelHtml = `<label for="${key}">${label}${requiredMark}</label>`;
+      if (type === 'grade') {
+        return `<div>${labelHtml}<select id="${key}" name="${key}" required>
+          <option value="">اختر...</option>${grades.map(grade => `<option value="${esc(grade)}">${esc(grade)}</option>`).join('')}
+        </select></div>`;
+      }
+      if (type === 'textarea') return `<div>${labelHtml}<textarea id="${key}" name="${key}" rows="2" maxlength="500"></textarea></div>`;
+      const maxLength = key === 'state' ? ' maxlength="50"' : key === 'name' ? ' maxlength="100"' :
+        key === 'formNo' ? ' maxlength="20"' : key === 'fileNo' ? ' maxlength="50"' :
+        key === 'source' ? ' maxlength="300"' : '';
+      return `<div>${labelHtml}<input id="${key}" name="${key}" type="${type}"${required ? ' required' : ''}${maxLength}></div>`;
+    }).join('');
+  }
+
+  try {
+    grades = await getGrades();
+    $('fg').insertAdjacentHTML('beforeend', grades.map(grade =>
+      `<option value="${esc(grade)}">${esc(grade)}</option>`
+    ).join(''));
+    renderForm();
+    await loadEmployees(false);
+  } catch (error) {
+    $('rows').innerHTML = `<tr><td colspan="7" class="empty">${esc(error.message)}</td></tr>`;
+  }
+
+  $('rows').addEventListener('click', event => {
+    const row = event.target.closest('tr[data-employee-index]');
+    if (row) showEmployee(Number(row.dataset.employeeIndex));
+  });
+  $('rows').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const row = event.target.closest('tr[data-employee-index]');
+    if (row) {
+      event.preventDefault();
+      showEmployee(Number(row.dataset.employeeIndex));
+    }
+  });
+  $('pagination').addEventListener('click', event => {
+    const button = event.target.closest('button[data-page]');
+    if (!button || button.disabled) return;
+    currentPage = Number(button.dataset.page);
+    loadEmployees(false);
+  });
+  $('closeEmployee').onclick = $('closeEmployeeFooter').onclick = () => $('employeeDialog').close();
+  ['q', 'fno'].forEach(id => $(id).oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => loadEmployees(true), 300);
+  });
+  $('fg').onchange = () => loadEmployees(true);
+  $('reset').onclick = () => {
+    $('q').value = $('fno').value = $('fg').value = '';
+    loadEmployees(true);
+  };
+
+  const dialog = $('dlg');
+  const form = $('form');
+  $('addBtn').onclick = () => {
+    form.reset();
+    $('quals').replaceChildren();
+    $('ferr').textContent = '';
+    dialog.showModal();
+  };
+  $('addQualification').onclick = addQualificationRow;
+  $('quals').addEventListener('click', event => {
+    const button = event.target.closest('.remove-qualification');
+    if (button) button.closest('.qrow').remove();
+  });
+  $('x').onclick = $('cancel').onclick = () => dialog.close();
+
+  $('save').onclick = async () => {
+    const values = new FormData(form);
+    const value = name => String(values.get(name) || '').trim();
+    if (!value('name') || !value('formNo') || !value('grade')) {
+      $('ferr').textContent = 'الاسم ورقم الاستمارة والدرجة مطلوبة';
+      return;
+    }
+    const maxYear = new Date().getFullYear() + 1;
+    for (const [field, label] of [['birthDate', 'تاريخ الميلاد'], ['hireDate', 'تاريخ التعيين'], ['lastPromotionDate', 'تاريخ آخر ترقية']]) {
+      const date = value(field);
+      if (date && !/^(19[4-9]\d|20\d{2}|21\d{2})-\d{2}-\d{2}$/.test(date)) {
+        $('ferr').textContent = `${label}: يجب إدخال تاريخ صحيح بصيغة YYYY-MM-DD`;
+        return;
+      }
+      if (date && Number(date.slice(0, 4)) > maxYear) {
+        $('ferr').textContent = `${label}: يجب ألا تتجاوز السنة ${maxYear}`;
+        return;
+      }
+    }
+    const qualifications = [...$('quals').querySelectorAll('.qrow')].map(row => ({
+      degree: row.querySelector('.qualification-degree').value,
+      major: row.querySelector('.qualification-major').value.trim()
+    }));
+    if (qualifications.some(item => !item.degree)) {
+      $('ferr').textContent = 'اختر نوع المؤهل لكل صف أو احذف الصف الفارغ';
+      return;
+    }
+    const employee = {
+      name: value('name'),
+      formNo: value('formNo'),
+      grade: value('grade'),
+      state: value('state'),
+      fileNo: value('fileNo'),
+      birthDate: value('birthDate'),
+      hireDate: value('hireDate'),
+      lastPromotionDate: value('lastPromotionDate'),
+      notes: value('notes'),
+      source: value('source'),
+      qualifications
+    };
+    $('ferr').textContent = '';
+    $('save').disabled = true;
+    try {
+      const result = await addEmployee(employee);
+      dialog.close();
+      await loadEmployees(true);
+      if (result.warning) alert(result.warning);
+      toast('تمت إضافة الموظف بنجاح');
+    } catch (error) {
+      $('ferr').textContent = error.message;
+    } finally {
+      $('save').disabled = false;
+    }
+  };
+
+  function toast(message) {
+    const element = $('toast');
+    element.textContent = message;
+    element.style.display = 'block';
+    setTimeout(() => element.style.display = 'none', 2500);
+  }
+}

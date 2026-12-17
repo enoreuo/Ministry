@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صفحة المشرف</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="admin.html" aria-label="صفحة المشرف">
+    <span class="brand-mark" aria-hidden="true">م</span>
+    <span><strong>وزارة الحكم الاتحادي والتنمية الريفية</strong><small>نظام أسبقيات الترقيات</small></span>
+  </a>
+  <button class="btn-ghost top-action" onclick="logout()">تسجيل الخروج</button>
+</header>
+<main>
+  <div class="page-heading">
+    <h1>صفحة المشرف</h1>
+    <p>إدارة الحسابات قيد الإنشاء</p>
+  </div>
+</main>
+<script src="js/api.js"></script>
+<script>if (!requireRole('supervisor')) document.body.hidden = true;</script>
+</body>
+</html>
