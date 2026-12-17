@@ -1,0 +1,9 @@
+node_modules/
+data/
+data_backup/
+tools/staging/
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+*.xls

@@ -205,33 +205,24 @@ $('fg').onchange = load;
 $('reset').onclick = () => { $('q').value = $('fno').value = $('fg').value = ''; load(); };
 
 /* ---- استمارة الإضافة ---- */
-const BASIC = [['formNo','رقم الاستمارة','text',1],['computerNo','النمرة بالحاسوب'],['cabinetNo','النمرة في الكابنت'],['name','الاسم','text',1],['grade','الدرجة','grade',1],['state','الولاية'],['fileNo','رقم الفهرست'],['hireDate','تاريخ التعيين','date'],['letterNo','رقم الخطاب'],['letterDate','تاريخه','date'],['birthDate','تاريخ الميلاد','date'],['certNo','رقم الشهادة'],['certDate','تاريخ الاستخراج','date']];
-const DEGREES = ['بكلاريوس','دبلوم عالي','ماجستير','دكتوراة'];
-const TRAINING = [['internalCourse','الدورة الداخلية'],['internalDate','تاريخ الدورة الداخلية','date'],['externalCourse','الدورة الخارجية'],['externalDetails','التاريخ / الدولة']];
-const ASSIGNMENTS = [['deputationEntity','جهة الانتداب'],['deputationDate','تاريخ الانتداب','date'],['deputationDuration','مدة الانتداب'],['attachmentEntity','جهة الإلحاق'],['attachmentDate','تاريخ الإلحاق','date'],['attachmentDuration','مدة الإلحاق']];
-const FAMILY = [['marital','الحالة الاجتماعية'],['children','عدد الأبناء','number'],['sons','ذكور','number'],['daughters','إناث','number']];
-const SERVICE = [['certificates','شهادات','textarea'],['indexDetails','الفهرست'],['serviceRecord','سجل الخدمة','textarea'],['completionStatus','حالة الاكتمال'],['otherDetails','أخرى']];
-const PREVIOUS_WORK = [['previousWorkStates','ولايات','textarea'],['previousWorkOther','أخرى','textarea']];
-const APPROVAL = [['approval','الاعتماد'],['preparedBy','حرر بواسطة'],['reviewedBy','روجع بواسطة']];
-const LEAVE_YEARS = ['عام أول','عام ثانٍ','عام ثالث','عام رابع','عام خامس'];
+const BASIC = [['formNo','رقم الاستمارة','number',1],['name','الاسم الرباعي','text',1],['grade','الدرجة الحالية','grade',1],['state','الولاية'],['fileNo','رقم الفهرست'],['hireDate','تاريخ التعيين','date'],['letterNo','رقم الخطاب'],['letterDate','تاريخ الخطاب','date'],['birthDate','تاريخ الميلاد','date'],['certNo','رقم الشهادة'],['certDate','تاريخ الاستخراج','date']];
+const DEGREES = ['بكالوريوس','دبلوم عالي','ماجستير','دكتوراة'];
 const renderFields = fields => fields.map(([key,label,type='text',required]) => {
-  const labelHtml = `<label for="${key}">${label}${required ? ' <span style="color:var(--err)">*</span>' : ''}</label>`;
-  if (type === 'grade') return `<div>${labelHtml}<select id="${key}" name="${key}"><option value="">اختر...</option>${GRADES.map(grade => `<option>${grade}</option>`).join('')}</select></div>`;
+  const labelHtml = `<label for="${key}">${label}${required ? ' <span style="color:var(--danger)">*</span>' : ''}</label>`;
+  if (type === 'grade') return `<div>${labelHtml}<select id="${key}" name="${key}"${required ? ' required' : ''}><option value="">اختر...</option>${GRADES.map(grade => `<option>${grade}</option>`).join('')}</select></div>`;
   if (type === 'textarea') return `<div>${labelHtml}<textarea id="${key}" name="${key}" rows="2"></textarea></div>`;
   return `<div>${labelHtml}<input id="${key}" name="${key}" type="${type}"${required ? ' required' : ''}></div>`;
 }).join('');
 
 $('basic').innerHTML = renderFields(BASIC);
-$('promos').innerHTML = GRADES.map(g => `<div><label>${g}</label><input type="date" name="promo_${g}"></div>`).join('');
+$('promos').innerHTML = GRADES.map(g => `<div><label for="promo_${g}">${g}</label><input id="promo_${g}" type="date" name="promo_${g}"></div>`).join('');
 $('quals').innerHTML = DEGREES.map((d,i) => `<div class="qrow"><b>${d}</b><div><label>التخصص</label><input name="q${i}_major"></div><div><label>الجامعة</label><input name="q${i}_uni"></div><div><label>تاريخ التخرج</label><input type="date" name="q${i}_date"></div></div>`).join('');
-$('training').innerHTML = renderFields(TRAINING);
-$('unpaidLeave').innerHTML = LEAVE_YEARS.map((year,index) => `<div><label for="unpaidLeave_${index+1}">${year}</label><input id="unpaidLeave_${index+1}" name="unpaidLeave_${index+1}" type="date"></div>`).join('');
-$('assignments').innerHTML = renderFields(ASSIGNMENTS);
-$('family').innerHTML = renderFields(FAMILY);
-$('records').innerHTML = renderFields([['missingItems','مفقودات'],['promotionPending','الترقيات لـــ'],['promotionToFirstGrade','ترقية إلى الدرجة الأولى']]);
-$('service').innerHTML = renderFields(SERVICE);
-$('previousWork').innerHTML = renderFields(PREVIOUS_WORK);
-$('approval').innerHTML = renderFields(APPROVAL);
+$('family').innerHTML = `
+  <div><label for="marital">الحالة الاجتماعية</label><select id="marital" name="marital">
+    <option value="—">—</option><option>أعزب/عزباء</option><option>متزوج/ة</option><option>أرمل/ة</option><option>مطلق/ة</option>
+  </select></div>
+  <div><label for="children">عدد الأبناء</label><input id="children" name="children" type="number" min="0"></div>
+  <div class="form-notes"><label for="notes">ملاحظات</label><textarea id="notes" name="notes" rows="3"></textarea></div>`;
 
 const dlg = $('dlg'), form = $('form');
 $('addBtn').onclick = () => { form.reset(); $('ferr').textContent = ''; dlg.showModal(); };
@@ -240,18 +231,26 @@ $('x').onclick = $('cancel').onclick = () => dlg.close();
 $('save').onclick = async () => {
   const f = new FormData(form), v = k => (f.get(k) || '').toString().trim();
   if (!v('formNo') || !v('name') || !v('grade')) { $('ferr').textContent = 'الرجاء تعبئة: رقم الاستمارة، الاسم، الدرجة'; return; }
-  const emp = { formNo:v('formNo'), computerNo:v('computerNo'), cabinetNo:v('cabinetNo'), name:v('name'), grade:v('grade'), state:v('state'), fileNo:v('fileNo'), hireDate:v('hireDate'), letterNo:v('letterNo'), letterDate:v('letterDate'), birthDate:v('birthDate'), certNo:v('certNo'), certDate:v('certDate'),
+  const maxYear = new Date().getFullYear() + 1;
+  const dateFields = [
+    ['hireDate','تاريخ التعيين'], ['letterDate','تاريخ الخطاب'], ['birthDate','تاريخ الميلاد'], ['certDate','تاريخ الاستخراج'],
+    ...GRADES.map(grade => [`promo_${grade}`,`تاريخ الترقية (${grade})`]),
+    ...DEGREES.map((degree,index) => [`q${index}_date`,`تاريخ التخرج (${degree})`])
+  ];
+  for (const [key,label] of dateFields) {
+    const date = v(key);
+    if (!date) continue;
+    const match = /^(\d{4})-\d{2}-\d{2}$/.exec(date);
+    const year = match ? Number(match[1]) : NaN;
+    if (!match || year < 1940 || year > maxYear) {
+      $('ferr').textContent = `${label}: يجب إدخال تاريخ بصيغة YYYY-MM-DD وسنة بين 1940 و${maxYear}`;
+      return;
+    }
+  }
+  const emp = { formNo:v('formNo'), name:v('name'), grade:v('grade'), state:v('state'), fileNo:v('fileNo'), hireDate:v('hireDate'), letterNo:v('letterNo'), letterDate:v('letterDate'), birthDate:v('birthDate'), certNo:v('certNo'), certDate:v('certDate'),
     promotions: Object.fromEntries(GRADES.map(g => [g, v('promo_'+g)]).filter(([,d]) => d)),
     qualifications: DEGREES.map((d,i) => ({degree:d, major:v(`q${i}_major`), university:v(`q${i}_uni`), gradDate:v(`q${i}_date`)})).filter(q => q.major || q.university || q.gradDate),
-    training:{internalCourse:v('internalCourse'),internalDate:v('internalDate'),externalCourse:v('externalCourse'),externalDetails:v('externalDetails')},
-    unpaidLeave:LEAVE_YEARS.map((year,index) => ({year,date:v(`unpaidLeave_${index+1}`)})).filter(leave => leave.date),
-    deputationEntity:v('deputationEntity'),deputationDate:v('deputationDate'),deputationDuration:v('deputationDuration'),
-    attachmentEntity:v('attachmentEntity'),attachmentDate:v('attachmentDate'),attachmentDuration:v('attachmentDuration'),
-    marital:v('marital'),children:v('children') ? +v('children') : null,sons:v('sons') ? +v('sons') : null,daughters:v('daughters') ? +v('daughters') : null,
-    notes:v('notes'),missingItems:v('missingItems'),promotionPending:v('promotionPending'),promotionToFirstGrade:v('promotionToFirstGrade'),
-    certificates:v('certificates'),indexDetails:v('indexDetails'),serviceRecord:v('serviceRecord'),completionStatus:v('completionStatus'),otherDetails:v('otherDetails'),
-    previousWorkStates:v('previousWorkStates'),previousWorkOther:v('previousWorkOther'),
-    approval:v('approval'),preparedBy:v('preparedBy'),reviewedBy:v('reviewedBy') };
+    marital:v('marital'), children:v('children') ? +v('children') : null, notes:v('notes') };
   $('save').disabled = true;
   try { await addEmployee(emp); dlg.close(); load(); toast('تمت إضافة الموظف بنجاح'); }
   catch (e) { $('ferr').textContent = e.message; }

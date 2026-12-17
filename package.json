@@ -1,0 +1,11 @@
+{
+  "name": "ministry-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "نظام أسبقيات الترقيات - باك إند محلي",
+  "scripts": {
+    "start": "node server/server.js",
+    "set-password": "node server/set-password.js"
+  },
+  "dependencies": { "express": "^4.19.2" }
+}

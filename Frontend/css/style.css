@@ -165,6 +165,12 @@ button:not(:disabled):active { transform: translateY(1px); }
   color: var(--text);
 }
 .btn-ghost:hover:not(:disabled) { border-color: var(--brand-2); background: var(--head); }
+#reset {
+  color: var(--accent);
+  text-decoration: underline;
+  background: var(--head);
+}
+#reset:hover:not(:disabled), #reset:focus-visible { background: var(--line); }
 
 .top-action {
   min-height: 38px;
