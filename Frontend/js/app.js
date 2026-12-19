@@ -257,10 +257,10 @@ async function initializeEmployeePage() {
           <datalist id="stateOptions">${states.map(state => `<option value="${esc(state)}">`).join('')}</datalist></div>`;
       }
       const maxLength = key === 'name' ? ' maxlength="100"' :
-        key === 'formNo' ? ' maxlength="20" inputmode="numeric" pattern="[0-9]*" autocomplete="off"' :
+        key === 'formNo' ? ' maxlength="20" inputmode="numeric" pattern="[0-9]*"' :
         key === 'fileNo' ? ' maxlength="50"' : key === 'source' ? ' maxlength="300"' : '';
       const dateAttributes = DATE_FIELDS[key] ? ` min="${DATE_FIELDS[key].min}" max="${today}"` : '';
-      return `<div>${labelHtml}<input id="${key}" name="${key}" type="${type}"${required ? ' required' : ''}${maxLength}${dateAttributes}></div>`;
+      return `<div>${labelHtml}<input id="${key}" name="${key}" type="${type}"${required ? ' required' : ''}${maxLength}${key === 'name' || key === 'formNo' ? ' autocomplete="off"' : ''}${dateAttributes}></div>`;
     }).join('');
   }
 
