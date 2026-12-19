@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { sql, config, validateConfig, connectDatabase, safeErrorMessage } = require('./database');
 const { hashPassword } = require('./auth');
+const { generateTemporaryPassword } = require('./passwords');
 
 function sqlIdentifier(value) {
   return `[${value.replace(/]/g, ']]')}]`;
@@ -31,7 +31,7 @@ async function initDatabase() {
     for (const batch of batches.slice(1)) await pool.request().batch(batch);
     const count = await pool.request().query('SELECT COUNT(*) AS count FROM dbo.App_Users');
     if (count.recordset[0].count === 0) {
-      const password = crypto.randomBytes(12).toString('base64url');
+      const password = generateTemporaryPassword();
       const { salt, hash } = hashPassword(password);
       await pool.request()
         .input('username', sql.NVarChar(50), 'admin')
@@ -39,8 +39,10 @@ async function initDatabase() {
         .input('role', sql.NVarChar(10), 'supervisor')
         .input('salt', sql.NVarChar(64), salt)
         .input('hash', sql.NVarChar(256), hash)
-        .query(`INSERT INTO dbo.App_Users (Username, DisplayName, Role, PasswordSalt, PasswordHash)
-                VALUES (@username, @displayName, @role, @salt, @hash)`);
+        .input('mustChangePassword', sql.Bit, 1)
+        .query(`INSERT INTO dbo.App_Users
+                  (Username, DisplayName, Role, PasswordSalt, PasswordHash, MustChangePassword)
+                VALUES (@username, @displayName, @role, @salt, @hash, @mustChangePassword)`);
       console.log(`تم إنشاء مستخدم المشرف الأول.\nاسم المستخدم: admin\nكلمة المرور المؤقتة: ${password}\nاحتفظ بها الآن.`);
     } else {
       console.log('تم تهيئة قاعدة البيانات بنجاح؛ يوجد مستخدمون بالفعل.');

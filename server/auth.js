@@ -18,14 +18,20 @@ async function authenticateUser(username, password) {
   const pool = await getPool();
   const result = await pool.request()
     .input('username', sql.NVarChar(50), username)
-    .query(`SELECT Id, Username, DisplayName, Role, PasswordSalt, PasswordHash, IsActive
-            FROM dbo.App_Users WHERE Username = @username`);
+    .query(`SELECT Id, Username, DisplayName, Role, PasswordSalt, PasswordHash, IsActive, MustChangePassword
+            FROM dbo.App_Users WHERE LOWER(Username) = LOWER(@username)`);
   const user = result.recordset[0];
   if (!user || !user.IsActive || !verifyPassword(password, user.PasswordSalt, user.PasswordHash)) return null;
-  return { id: user.Id, username: user.Username, displayName: user.DisplayName, role: user.Role };
+  return {
+    id: user.Id,
+    username: user.Username,
+    displayName: user.DisplayName,
+    role: user.Role,
+    mustChangePassword: Boolean(user.MustChangePassword)
+  };
 }
 
-async function createUser(username, password, role, displayName) {
+async function createUser(username, password, role, displayName, mustChangePassword = false) {
   const { salt, hash } = hashPassword(password);
   const pool = await getPool();
   await pool.request()
@@ -34,18 +40,35 @@ async function createUser(username, password, role, displayName) {
     .input('role', sql.NVarChar(10), role)
     .input('salt', sql.NVarChar(64), salt)
     .input('hash', sql.NVarChar(256), hash)
-    .query(`INSERT INTO dbo.App_Users (Username, DisplayName, Role, PasswordSalt, PasswordHash)
-            VALUES (@username, @displayName, @role, @salt, @hash)`);
+    .input('mustChangePassword', sql.Bit, Boolean(mustChangePassword))
+    .query(`INSERT INTO dbo.App_Users
+              (Username, DisplayName, Role, PasswordSalt, PasswordHash, MustChangePassword)
+            VALUES (@username, @displayName, @role, @salt, @hash, @mustChangePassword)`);
+}
+
+function getToken(req) {
+  return (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+}
+
+function getSession(token) {
+  const session = sessions.get(token);
+  if (!session) return null;
+  if (session.exp <= Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return session;
 }
 
 function auth(req, res, next) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  const session = sessions.get(token);
-  if (!session || session.exp < Date.now()) {
-    sessions.delete(token);
+  const token = getToken(req);
+  const session = getSession(token);
+  if (!session) {
     return res.status(401).json({ error: 'يرجى تسجيل الدخول للمتابعة' });
   }
   req.user = session.user;
+  req.authSession = session;
+  req.sessionToken = token;
   next();
 }
 
@@ -61,8 +84,26 @@ function requireRole(role) {
 const sessions = new Map();
 function createSession(user, hours) {
   const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, { user, exp: Date.now() + hours * 3600 * 1000 });
+  const sessionUser = { ...user, mustChangePassword: Boolean(user.mustChangePassword) };
+  sessions.set(token, {
+    user: sessionUser,
+    mustChange: sessionUser.mustChangePassword,
+    exp: Date.now() + hours * 3600 * 1000
+  });
   return token;
 }
 
-module.exports = { hashPassword, verifyPassword, authenticateUser, createUser, auth, requireRole, createSession, sql, getPool };
+function destroySession(token) {
+  sessions.delete(token);
+}
+
+function revokeUserSessions(userId, exceptToken = null) {
+  for (const [token, session] of sessions) {
+    if (token !== exceptToken && session.user.id === userId) sessions.delete(token);
+  }
+}
+
+module.exports = {
+  hashPassword, verifyPassword, authenticateUser, createUser, auth, requireRole, createSession,
+  getToken, getSession, destroySession, revokeUserSessions, sessions, sql, getPool
+};

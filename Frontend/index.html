@@ -12,7 +12,7 @@
     <span class="brand-mark" aria-hidden="true">م</span>
     <span><strong>وزارة الحكم الاتحادي والتنمية الريفية</strong><small>نظام أسبقيات الترقيات</small></span>
   </a>
-  <button class="btn-ghost top-action" onclick="logout()">تسجيل الخروج</button>
+  <div id="userShell"></div>
 </header>
 <main>
   <div class="bar">
@@ -27,6 +27,8 @@
     <div class="f-name"><label for="q">اسم الموظف</label><input id="q" type="search" placeholder="اكتب اسم الموظف..."></div>
     <div><label for="fno">رقم الاستمارة</label><input id="fno" inputmode="numeric" placeholder="مثال: 1701"></div>
     <div><label for="fg">الدرجة الوظيفية</label><select id="fg"><option value="">كل الدرجات</option></select></div>
+    <div><label for="status">الحالة</label><select id="status"><option value="active">نشط</option><option value="archived">مؤرشف</option><option value="all">الكل</option></select></div>
+    <div><label for="sort">ترتيب حسب</label><select id="sort"><option value="seniority">الأسبقية</option><option value="name">الاسم</option><option value="formNo">رقم الاستمارة</option><option value="hireDate">تاريخ التعيين</option></select></div>
     <button class="btn-ghost" id="reset">مسح عوامل البحث</button>
   </div>
 
@@ -34,7 +36,7 @@
     <div class="count" id="count" aria-live="polite"></div>
     <div class="wrap">
       <table>
-        <thead><tr><th>رقم الأسبقية</th><th>رقم الاستمارة</th><th>الاسم</th><th>الدرجة</th><th>الولاية</th><th>تاريخ التعيين</th><th>آخر ترقية</th></tr></thead>
+        <thead><tr><th title="ترتيب الموظف داخل درجته حسب أقدم تاريخ آخر ترقية ثم التعيين ثم الميلاد. للعرض فقط وقد يختلف عن معايير الجهة." aria-label="ترتيب الموظف داخل درجته حسب أقدم تاريخ آخر ترقية ثم التعيين ثم الميلاد. للعرض فقط وقد يختلف عن معايير الجهة.">رقم الأسبقية</th><th>رقم الاستمارة</th><th>الاسم</th><th>الدرجة</th><th>الولاية</th><th>تاريخ التعيين</th><th>آخر ترقية</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -44,7 +46,7 @@
 
 <dialog id="dlg">
   <form id="form" method="dialog" onsubmit="return false">
-    <div class="dlg-head"><h2>إضافة موظف جديد</h2><button type="button" class="btn-ghost" id="x">✕</button></div>
+    <div class="dlg-head"><h2 id="formTitle">إضافة موظف جديد</h2><button type="button" class="btn-ghost" id="x">✕</button></div>
     <div class="dlg-body">
       <fieldset><legend>البيانات الأساسية</legend><div class="grid" id="basic"></div></fieldset>
       <fieldset><legend>المؤهلات</legend><div id="quals"></div><button type="button" class="btn-ghost" id="addQualification">إضافة مؤهل</button></fieldset>
@@ -60,12 +62,30 @@
   </div>
   <div class="dlg-body" id="employeeDetails"></div>
   <div class="dlg-foot">
+    <button type="button" class="btn" id="editEmployee">تعديل</button>
+    <button type="button" class="btn-archive" id="archiveEmployee">أرشفة</button>
+    <button type="button" class="btn" id="restoreEmployee">استرجاع</button>
     <button type="button" class="btn-ghost" id="closeEmployeeFooter">إغلاق</button>
   </div>
+</dialog>
+<datalist id="majorOptions"></datalist>
+<dialog id="archiveDialog" aria-labelledby="archiveTitle">
+  <form id="archiveForm" method="dialog" onsubmit="return false">
+    <div class="dlg-head"><h2 id="archiveTitle">أرشفة الموظف</h2><button type="button" class="btn-ghost" id="closeArchive">✕</button></div>
+    <div class="dlg-body">
+      <label for="archiveReason">السبب</label>
+      <select id="archiveReason"><option value="">اختر...</option><option>تقاعد</option><option>استقالة</option><option>وفاة</option><option>نقل</option><option>أخرى</option></select>
+      <div id="archiveNoteWrap" hidden><label for="archiveNote">الملاحظة</label><input id="archiveNote" maxlength="80"></div>
+      <label for="archiveDate">تاريخ الأرشفة</label><input id="archiveDate" type="date">
+      <div class="err" id="archiveError" aria-live="polite"></div>
+    </div>
+    <div class="dlg-foot"><button type="button" class="btn-archive" id="confirmArchive">تأكيد الأرشفة</button><button type="button" class="btn-ghost" id="cancelArchive">إلغاء</button></div>
+  </form>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/api.js"></script>
+<script src="js/shell.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

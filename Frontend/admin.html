@@ -3,24 +3,96 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>صفحة المشرف</title>
+<title>إدارة الحسابات</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="admin.html" aria-label="صفحة المشرف">
     <span class="brand-mark" aria-hidden="true">م</span>
-    <span><strong>وزارة الحكم الاتحادي والتنمية الريفية</strong><small>نظام أسبقيات الترقيات</small></span>
+    <span><strong>وزارة الحكم الاتحادي والتنمية الريفية</strong><small>إدارة الحسابات</small></span>
   </a>
-  <button class="btn-ghost top-action" onclick="logout()">تسجيل الخروج</button>
+  <div id="userShell"></div>
 </header>
 <main>
-  <div class="page-heading">
-    <h1>صفحة المشرف</h1>
-    <p>إدارة الحسابات قيد الإنشاء</p>
+  <div class="bar">
+    <div class="page-heading">
+      <h1>إدارة الحسابات</h1>
+      <p>إدارة حسابات الموارد البشرية ومراجعة أحداث الحسابات.</p>
+    </div>
+    <button class="btn-add" id="createUserButton">＋ إنشاء حساب موارد بشرية</button>
   </div>
+  <div class="err" id="adminError" role="alert" aria-live="polite"></div>
+
+  <section class="card">
+    <h2 class="section-title">الحسابات</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr>
+          <th>اسم المستخدم</th><th>الاسم الظاهر</th><th>الدور</th><th>الحالة</th>
+          <th>تغيير كلمة المرور</th><th>تاريخ الإنشاء</th><th>آخر دخول</th><th>الإجراءات</th>
+        </tr></thead>
+        <tbody id="accountRows"><tr><td colspan="8" class="empty">جارٍ التحميل...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">سجل أحداث الحسابات</h2>
+    <div class="admin-filters">
+      <div><label for="auditUsername">اسم المستخدم</label><input id="auditUsername" type="search"></div>
+      <div><label for="auditAction">نوع الحدث</label>
+        <select id="auditAction">
+          <option value="">كل الأحداث</option>
+          <option value="login">دخول</option>
+          <option value="login_failed">فشل دخول</option>
+          <option value="account_create">إنشاء حساب</option>
+          <option value="password_reset">إعادة تعيين كلمة المرور</option>
+          <option value="account_deactivate">تعطيل حساب</option>
+          <option value="account_activate">تفعيل حساب</option>
+          <option value="password_change">تغيير كلمة المرور</option>
+          <option value="password_change_failed">فشل تغيير كلمة المرور</option>
+        </select>
+      </div>
+      <button type="button" class="btn" id="filterAudit">تطبيق</button>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>الوقت</th><th>اسم المستخدم</th><th>الحدث</th><th>التفاصيل</th></tr></thead>
+        <tbody id="auditRows"><tr><td colspan="4" class="empty">جارٍ التحميل...</td></tr></tbody>
+      </table>
+    </div>
+    <nav class="pagination" id="auditPagination" aria-label="صفحات سجل الحسابات"></nav>
+  </section>
 </main>
+
+<dialog id="createUserDialog" aria-labelledby="createUserTitle">
+  <form id="createUserForm" onsubmit="return false">
+    <div class="dlg-head"><h2 id="createUserTitle">إنشاء حساب موارد بشرية</h2><button type="button" class="btn-ghost" id="closeCreateUser">✕</button></div>
+    <div class="dlg-body">
+      <div class="field"><label for="newUsername">اسم المستخدم</label><input id="newUsername" minlength="3" maxlength="50" autocomplete="off"></div>
+      <div class="field"><label for="newDisplayName">الاسم الظاهر</label><input id="newDisplayName" maxlength="100"></div>
+      <p class="form-hint">سيُنشأ الحساب بدور موارد بشرية وبكلمة مرور مؤقتة يجب تغييرها عند أول دخول.</p>
+      <div class="err" id="createUserError" role="alert" aria-live="polite"></div>
+    </div>
+    <div class="dlg-foot"><button type="button" class="btn" id="saveNewUser">إنشاء الحساب</button><button type="button" class="btn-ghost" id="cancelCreateUser">إلغاء</button></div>
+  </form>
+</dialog>
+
+<dialog id="temporaryPasswordDialog" aria-labelledby="temporaryPasswordTitle">
+  <div class="dlg-head"><h2 id="temporaryPasswordTitle">كلمة المرور المؤقتة</h2><button type="button" class="btn-ghost" id="closeTemporaryPassword">✕</button></div>
+  <div class="dlg-body">
+    <p class="password-notice">تظهر مرة واحدة فقط. انسخها وسلّمها لصاحب الحساب بأمان.</p>
+    <label for="temporaryPasswordValue">كلمة المرور المؤقتة</label>
+    <input id="temporaryPasswordValue" readonly dir="ltr">
+    <div class="err" id="copyMessage" aria-live="polite"></div>
+  </div>
+  <div class="dlg-foot"><button type="button" class="btn" id="copyTemporaryPassword">نسخ كلمة المرور</button><button type="button" class="btn-ghost" id="doneTemporaryPassword">تم</button></div>
+</dialog>
+<div class="toast" id="adminToast" role="status" aria-live="polite"></div>
+
 <script src="js/api.js"></script>
-<script>if (!requireRole('supervisor')) document.body.hidden = true;</script>
+<script src="js/shell.js"></script>
+<script src="js/admin.js"></script>
 </body>
 </html>

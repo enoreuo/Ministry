@@ -74,6 +74,10 @@ BEGIN
   );
 END;
 GO
+IF COL_LENGTH(N'dbo.App_Users', N'MustChangePassword') IS NULL
+  ALTER TABLE dbo.App_Users ADD MustChangePassword BIT NOT NULL
+    CONSTRAINT DF_App_Users_MustChangePassword DEFAULT (0) WITH VALUES;
+GO
 IF OBJECT_ID(N'dbo.App_Audit', N'U') IS NULL
 BEGIN
   CREATE TABLE dbo.App_Audit (
@@ -86,6 +90,13 @@ BEGIN
     Detail NVARCHAR(MAX) NULL
   );
 END;
+GO
+IF NOT EXISTS (
+  SELECT 1 FROM sys.indexes
+  WHERE name = N'IX_App_Audit_Category_Ts' AND object_id = OBJECT_ID(N'dbo.App_Audit')
+)
+  CREATE NONCLUSTERED INDEX IX_App_Audit_Category_Ts
+    ON dbo.App_Audit(Category, Ts DESC) INCLUDE (Username, Action, EmployeeId);
 GO
 IF OBJECT_ID(N'dbo.Employee_Status', N'U') IS NULL
 BEGIN
