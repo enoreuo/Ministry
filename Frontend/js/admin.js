@@ -9,6 +9,7 @@ if (requireRole('supervisor')) initializeAdminPage();
 
 async function initializeAdminPage() {
   const $ = id => document.getElementById(id);
+  $('createUserForm').addEventListener('submit', event => event.preventDefault());
   const PAGE_SIZE = 50;
   const actionLabels = {
     login: 'دخول',
@@ -115,6 +116,37 @@ async function initializeAdminPage() {
     }
   }
 
+  async function loadBackup() {
+    $('backupRows').innerHTML = '<tr><td colspan="6" class="empty">جارٍ التحميل...</td></tr>';
+    try {
+      const [settings, history] = await Promise.all([
+        adminRequest('/api/admin/backup/settings'),
+        adminRequest('/api/admin/backup/history')
+      ]);
+      $('backupEnabled').checked = Boolean(settings.enabled);
+      $('backupTime').value = settings.time;
+      $('backupPath').value = settings.path;
+      $('backupRetention').value = String(settings.retention);
+      const statusLabels = { running: 'نشط', success: 'نجح', failed: 'فشل' };
+      const statusClasses = { running: 'is-running', success: 'is-active', failed: 'is-disabled' };
+      const latest = history[0];
+      $('backupLastState').textContent = latest
+        ? `آخر نسخة: ${localDate(latest.startedAt)} — ${statusLabels[latest.status] || latest.status}`
+        : 'لا توجد عمليات نسخ احتياطي';
+      $('backupRows').innerHTML = history.length ? history.map(item => `
+        <tr><td>${esc(localDate(item.startedAt))}</td>
+          <td>${item.triggerType === 'scheduled' ? 'تلقائي' : 'يدوي'}</td>
+          <td>${esc(item.triggeredBy || '—')}</td>
+          <td><span class="status-badge ${statusClasses[item.status] || ''}">${esc(statusLabels[item.status] || item.status)}</span></td>
+          <td>${item.sizeBytes === null ? '—' : (item.sizeBytes / 1024 / 1024).toFixed(2)}</td>
+          <td>${esc(item.message || '—')}</td></tr>`).join('') :
+        '<tr><td colspan="6" class="empty">لا توجد عمليات نسخ احتياطي</td></tr>';
+    } catch (error) {
+      $('backupRows').innerHTML = `<tr><td colspan="6" class="empty">${esc(error.message)}</td></tr>`;
+      $('backupLastState').textContent = 'تعذر تحميل حالة النسخ الاحتياطي';
+    }
+  }
+
   function showTemporaryPassword(password) {
     temporaryPasswordOpen = true;
     $('temporaryPasswordValue').value = password;
@@ -129,13 +161,15 @@ async function initializeAdminPage() {
     temporaryPasswordOpen = false;
   }
 
-  $('createUserButton').onclick = () => {
+  $('createUserButton').addEventListener('click', () => {
     $('createUserForm').reset();
     $('createUserError').textContent = '';
     $('createUserDialog').showModal();
-  };
-  $('closeCreateUser').onclick = $('cancelCreateUser').onclick = () => $('createUserDialog').close();
-  $('saveNewUser').onclick = async () => {
+  });
+  const closeCreateUser = () => $('createUserDialog').close();
+  $('closeCreateUser').addEventListener('click', closeCreateUser);
+  $('cancelCreateUser').addEventListener('click', closeCreateUser);
+  $('saveNewUser').addEventListener('click', async () => {
     const username = $('newUsername').value.trim();
     const displayName = $('newDisplayName').value.trim();
     if (!/^[a-zA-Z0-9._-]{3,50}$/.test(username)) {
@@ -167,7 +201,7 @@ async function initializeAdminPage() {
     } finally {
       $('saveNewUser').disabled = false;
     }
-  };
+  });
 
   $('accountRows').addEventListener('click', async event => {
     const button = event.target.closest('button[data-action]');
@@ -199,7 +233,8 @@ async function initializeAdminPage() {
     }
   });
 
-  $('closeTemporaryPassword').onclick = $('doneTemporaryPassword').onclick = closeTemporaryPassword;
+  $('closeTemporaryPassword').addEventListener('click', closeTemporaryPassword);
+  $('doneTemporaryPassword').addEventListener('click', closeTemporaryPassword);
   $('temporaryPasswordDialog').addEventListener('close', () => {
     if (temporaryPasswordOpen) {
       $('temporaryPasswordValue').value = '';
@@ -207,7 +242,7 @@ async function initializeAdminPage() {
       temporaryPasswordOpen = false;
     }
   });
-  $('copyTemporaryPassword').onclick = async () => {
+  $('copyTemporaryPassword').addEventListener('click', async () => {
     const value = $('temporaryPasswordValue').value;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -220,9 +255,9 @@ async function initializeAdminPage() {
     } catch (error) {
       $('copyMessage').textContent = error.message || 'تعذّر نسخ كلمة المرور';
     }
-  };
+  });
 
-  $('filterAudit').onclick = () => loadAudit(true);
+  $('filterAudit').addEventListener('click', () => loadAudit(true));
   $('auditUsername').addEventListener('keydown', event => {
     if (event.key === 'Enter') loadAudit(true);
   });
@@ -237,5 +272,40 @@ async function initializeAdminPage() {
     closeTemporaryPassword();
   });
 
-  await Promise.all([loadUsers(), loadAudit(true)]);
+  $('saveBackupSettings').addEventListener('click', async () => {
+    const settings = {
+      enabled: $('backupEnabled').checked,
+      time: $('backupTime').value,
+      path: $('backupPath').value,
+      retention: $('backupRetention').value
+    };
+    $('saveBackupSettings').disabled = true;
+    try {
+      await adminRequest('/api/admin/backup/settings', 'PUT', settings);
+      toast('تم حفظ إعدادات النسخ الاحتياطي');
+      await loadBackup();
+    } catch (error) {
+      $('adminError').textContent = error.message;
+    } finally {
+      $('saveBackupSettings').disabled = false;
+    }
+  });
+  $('runBackupNow').addEventListener('click', async () => {
+    const button = $('runBackupNow');
+    button.disabled = true;
+    button.textContent = 'جارٍ النسخ...';
+    try {
+      await adminRequest('/api/admin/backup/run', 'POST', {});
+      toast('اكتملت عملية النسخ الاحتياطي');
+      await loadBackup();
+    } catch (error) {
+      $('adminError').textContent = error.message;
+      await loadBackup();
+    } finally {
+      button.disabled = false;
+      button.textContent = 'نسخ احتياطي الآن';
+    }
+  });
+
+  await Promise.all([loadUsers(), loadAudit(true), loadBackup()]);
 }

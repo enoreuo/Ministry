@@ -18,15 +18,6 @@
   </div>
 </div>
 <script src="js/api.js"></script>
-<script>
-const go=document.getElementById('go'), err=document.getElementById('err');
-async function submit(){
-  err.textContent=''; go.disabled=true; go.textContent='جارٍ الدخول...';
-  try{ const result=await login(u.value.trim(), p.value); location.href=result.role==='hr'?'index.html':'admin.html'; }
-  catch(e){ err.textContent=e.message; go.disabled=false; go.textContent='دخول'; }
-}
-go.onclick=submit;
-document.addEventListener('keydown',e=>{ if(e.key==='Enter') submit(); });
-</script>
+<script src="js/login.js"></script>
 </body>
 </html>

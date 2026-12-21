@@ -11,6 +11,8 @@ const config = {
   password: process.env.DB_PASSWORD,
   trustServerCertificate: String(process.env.DB_TRUST_CERT || 'true').toLowerCase() === 'true',
   sessionHours: Number(process.env.SESSION_HOURS || 8),
+  idleMinutes: Number(process.env.IDLE_MINUTES || 30),
+  trustProxy: process.env.TRUST_PROXY === '1',
   dbPort: process.env.DB_PORT ? Number(process.env.DB_PORT) : undefined
 };
 
@@ -28,9 +30,12 @@ function validateConfig() {
   if (!Number.isFinite(config.sessionHours) || config.sessionHours <= 0) {
     throw new Error('قيمة SESSION_HOURS في ملف .env غير صحيحة');
   }
+  if (!Number.isFinite(config.idleMinutes) || config.idleMinutes <= 0) {
+    throw new Error('قيمة IDLE_MINUTES في ملف .env غير صحيحة');
+  }
 }
 
-function makeSqlConfig(database) {
+function makeSqlConfig(database, extraOptions = {}) {
   const result = {
     server: config.server,
     database: database || config.database,
@@ -39,7 +44,12 @@ function makeSqlConfig(database) {
     options: { trustServerCertificate: config.trustServerCertificate }
   };
   if (config.dbPort !== undefined) result.port = config.dbPort;
+  Object.assign(result, extraOptions);
   return result;
+}
+
+function sqlIdentifier(value) {
+  return `[${String(value).replace(/]/g, ']]')}]`;
 }
 
 function safeErrorMessage(error) {
@@ -60,9 +70,11 @@ function getPool() {
   return poolPromise;
 }
 
-async function connectDatabase(database) {
+async function connectDatabase(database, extraOptions = {}) {
   validateConfig();
-  return new sql.ConnectionPool(makeSqlConfig(database)).connect();
+  return new sql.ConnectionPool(makeSqlConfig(database, extraOptions)).connect();
 }
 
-module.exports = { sql, config, validateConfig, getPool, connectDatabase, safeErrorMessage };
+module.exports = {
+  sql, config, validateConfig, getPool, connectDatabase, makeSqlConfig, safeErrorMessage, sqlIdentifier
+};

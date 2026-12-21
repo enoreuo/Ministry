@@ -109,3 +109,28 @@ BEGIN
   );
 END;
 GO
+IF OBJECT_ID(N'dbo.App_Settings', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.App_Settings (
+    SettingKey NVARCHAR(50) NOT NULL PRIMARY KEY,
+    SettingValue NVARCHAR(500) NULL,
+    UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+    UpdatedBy NVARCHAR(50) NULL
+  );
+END;
+GO
+IF OBJECT_ID(N'dbo.App_Backup_Log', N'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.App_Backup_Log (
+    Id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    StartedAt DATETIME2 NOT NULL,
+    FinishedAt DATETIME2 NULL,
+    Status NVARCHAR(10) NOT NULL CHECK (Status IN ('running','success','failed')),
+    TriggerType NVARCHAR(10) NOT NULL CHECK (TriggerType IN ('scheduled','manual')),
+    TriggeredBy NVARCHAR(50) NULL,
+    FilePath NVARCHAR(400) NULL,
+    SizeBytes BIGINT NULL,
+    Message NVARCHAR(500) NULL
+  );
+END;
+GO

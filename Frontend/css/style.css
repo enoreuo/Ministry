@@ -335,6 +335,13 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
 .status-badge.is-disabled { color: var(--danger); }
 .muted, .form-hint { color: var(--muted); font-size: 13px; }
 .form-hint { margin: 0; }
+.backup-settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 14px; }
+.backup-checkbox { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+.backup-checkbox input { width: 18px; min-height: 18px; margin: 0; }
+.backup-hint { margin-top: 10px; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.backup-last { margin: 16px 0 10px; color: var(--muted); font-weight: 700; }
+.status-badge.is-running { color: var(--brand-2); }
 #temporaryPasswordValue { font-family: Consolas, monospace; font-size: 17px; }
 
 .toast {
@@ -358,6 +365,7 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
   main { margin-top: 26px; padding: 0 16px; }
   .filters { grid-template-columns: 1fr 1fr; }
   .admin-filters { grid-template-columns: 1fr 1fr; }
+  .backup-settings { grid-template-columns: 1fr 1fr; }
   .admin-filters button { grid-column: 1 / -1; }
   .filters .f-name { grid-column: 1 / -1; }
   .filters #reset { grid-column: 1 / -1; }
@@ -381,6 +389,7 @@ legend { padding: 0 8px; color: var(--brand-2); font-weight: 700; }
   .filters { grid-template-columns: 1fr; }
   .filters .f-name, .filters #reset { grid-column: auto; }
   .admin-filters { grid-template-columns: 1fr; }
+  .backup-settings { grid-template-columns: 1fr; }
   .admin-filters button { grid-column: auto; }
   .dlg-head, .dlg-foot { padding-inline: 16px; }
   .dlg-body { padding-inline: 16px; }

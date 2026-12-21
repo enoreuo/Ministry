@@ -1,12 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { sql, config, validateConfig, connectDatabase, safeErrorMessage } = require('./database');
+const {
+  sql, config, validateConfig, connectDatabase, safeErrorMessage, sqlIdentifier
+} = require('./database');
 const { hashPassword } = require('./auth');
 const { generateTemporaryPassword } = require('./passwords');
-
-function sqlIdentifier(value) {
-  return `[${value.replace(/]/g, ']]')}]`;
-}
 
 function splitBatches(source) {
   return source.split(/^\s*GO\s*$/gim).map(batch => batch.trim()).filter(Boolean);

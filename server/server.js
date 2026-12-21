@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
 const { sql, config, getPool, safeErrorMessage, validateConfig } = require('./database');
 const {
   authenticateUser, auth, requireRole, createSession, getToken, getSession, destroySession,
@@ -13,9 +15,41 @@ const {
 } = require('./validation');
 const { RANK_CTE, SORTS } = require('./seniority');
 const { generateTemporaryPassword, validatePasswordChange } = require('./passwords');
+const { createLoginGuard } = require('./login-guard');
+const { validateBackupSettings } = require('./backup-settings');
+const {
+  getSettings: getBackupSettings, saveSettings: saveBackupSettings, runBackup, startScheduler,
+  getBackupHistory
+} = require('./backup');
+const { logError } = require('./logger');
 
 const app = express();
+// لا تفعّله إلا خلف proxy موثوق، وإلا يستطيع أي عميل تزييف IP وتخطي القفل وحد الطلبات.
+if (config.trustProxy) app.set('trust proxy', 1);
+// HSTS وupgrade-insecure-requests موقوفان لأن النظام يعمل بـ HTTP حالياً، ويُفعّلان عند تركيب HTTPS.
+app.use(helmet({
+  hsts: false,
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: { 'upgrade-insecure-requests': null }
+  }
+}));
 app.use(express.json({ limit: '1mb' }));
+
+const apiRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler(_req, res) {
+    res.status(429).json({ error: 'طلبات كثيرة، حاول بعد قليل' });
+  }
+});
+app.use('/api', apiRateLimit);
+
+const loginGuard = createLoginGuard();
+const loginGuardCleanup = setInterval(() => loginGuard.cleanup(), 10 * 60 * 1000);
+loginGuardCleanup.unref();
 
 app.use('/api', (req, res, next) => {
   const allowed = (req.method === 'POST' && ['/login', '/me/password', '/logout'].includes(req.path)) ||
@@ -32,7 +66,9 @@ app.use('/api', (req, res, next) => {
 });
 
 function reportError(error) {
-  console.error('خطأ في قاعدة البيانات أو الخادم:', safeErrorMessage(error));
+  const message = `خطأ في قاعدة البيانات أو الخادم: ${safeErrorMessage(error)}`;
+  console.error(message);
+  logError(message);
 }
 
 function asyncRoute(handler) {
@@ -63,12 +99,19 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
 app.post('/api/login', asyncRoute(async (req, res) => {
   const username = String(req.body && req.body.username || '');
   const password = String(req.body && req.body.password || '');
+  const loginKey = loginGuard.key(req.ip, username);
+  const remainingMinutes = loginGuard.lockedMinutes(loginKey);
+  if (remainingMinutes) {
+    return res.status(429).json({ error: `محاولات كثيرة خاطئة. حاول بعد ${remainingMinutes} دقيقة` });
+  }
   const user = username.length <= 50 ? await authenticateUser(username, password) : null;
   if (!user) {
+    loginGuard.recordFailure(loginKey);
     await new Promise(resolve => setTimeout(resolve, 600));
     await writeAudit(username, 'account', 'login_failed');
     return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
   }
+  loginGuard.reset(loginKey);
   const token = createSession(user, config.sessionHours);
   await writeAudit(user.username, 'account', 'login');
   res.json({
@@ -879,6 +922,32 @@ app.get('/api/admin/audit', ...supervisorOnly, asyncRoute(async (req, res) => {
   });
 }));
 
+app.get('/api/admin/backup/settings', ...supervisorOnly, asyncRoute(async (_req, res) => {
+  res.json(await getBackupSettings());
+}));
+
+app.put('/api/admin/backup/settings', ...supervisorOnly, asyncRoute(async (req, res) => {
+  const validation = validateBackupSettings(req.body);
+  if (validation.error) return res.status(400).json({ error: validation.error });
+  const settings = await saveBackupSettings(validation.settings, req.user.username);
+  res.json(settings);
+}));
+
+app.post('/api/admin/backup/run', ...supervisorOnly, asyncRoute(async (req, res) => {
+  try {
+    res.json(await runBackup('manual', req.user.username));
+  } catch (error) {
+    if (error.code === 'BACKUP_RUNNING') {
+      return res.status(409).json({ error: 'هناك نسخة قيد التنفيذ' });
+    }
+    return res.status(500).json({ error: `فشل النسخ الاحتياطي: ${safeErrorMessage(error)}` });
+  }
+}));
+
+app.get('/api/admin/backup/history', ...supervisorOnly, asyncRoute(async (_req, res) => {
+  res.json(await getBackupHistory());
+}));
+
 app.use(express.static(path.join(__dirname, '..', 'Frontend')));
 app.get('/', (_req, res) => res.redirect('/login.html'));
 app.use((error, _req, res, _next) => {
@@ -889,16 +958,39 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: 'حدث خطأ أثناء تنفيذ الطلب. يرجى المحاولة لاحقاً' });
 });
 
+process.on('unhandledRejection', reason => {
+  const message = `رفض Promise غير معالج: ${safeErrorMessage(reason)}`;
+  console.error(message);
+  logError(message);
+});
+process.on('uncaughtException', error => {
+  const message = `استثناء غير معالج: ${safeErrorMessage(error)}`;
+  console.error(message);
+  logError(message);
+  process.exitCode = 1;
+  process.exit();
+});
+
 function start() {
   validateConfig();
   const server = app.listen(config.port, config.host, () => {
     console.log(`يستمع الخادم على ${config.host}:${config.port}`);
   });
   server.on('error', error => {
-    console.error(`تعذر تشغيل الخادم على العنوان المحدد: ${error.message}`);
+    const message = `تعذر تشغيل الخادم على العنوان المحدد: ${safeErrorMessage(error)}`;
+    console.error(message);
+    logError(message);
   });
-  getPool().catch(error => {
-    console.error(`تعذر الاتصال بقاعدة البيانات. تحقق من متغيرات الاتصال في .env. التفاصيل: ${safeErrorMessage(error)}`);
+  getPool().then(() => {
+    startScheduler().catch(error => {
+      const message = `تعذر بدء جدولة النسخ الاحتياطي: ${safeErrorMessage(error)}`;
+      console.error(message);
+      logError(message);
+    });
+  }).catch(error => {
+    const message = `تعذر الاتصال بقاعدة البيانات. تحقق من متغيرات الاتصال في .env. التفاصيل: ${safeErrorMessage(error)}`;
+    console.error(message);
+    logError(message);
     server.close(() => process.exitCode = 1);
   });
   return server;
@@ -910,6 +1002,7 @@ if (require.main === module) {
     start();
   } catch (error) {
     console.error(error.message);
+    logError(error.message);
     process.exitCode = 1;
   }
 }

@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { sql, getPool } = require('./database');
+const { sql, config, getPool } = require('./database');
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return {
@@ -53,10 +53,16 @@ function getToken(req) {
 function getSession(token) {
   const session = sessions.get(token);
   if (!session) return null;
-  if (session.exp <= Date.now()) {
+  const now = Date.now();
+  if (session.exp <= now) {
     sessions.delete(token);
     return null;
   }
+  if (now - session.lastActive > config.idleMinutes * 60 * 1000) {
+    sessions.delete(token);
+    return null;
+  }
+  session.lastActive = now;
   return session;
 }
 
@@ -88,7 +94,8 @@ function createSession(user, hours) {
   sessions.set(token, {
     user: sessionUser,
     mustChange: sessionUser.mustChangePassword,
-    exp: Date.now() + hours * 3600 * 1000
+    exp: Date.now() + hours * 3600 * 1000,
+    lastActive: Date.now()
   });
   return token;
 }

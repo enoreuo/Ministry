@@ -4,6 +4,10 @@ const hdr = () => ({ 'Content-Type': 'application/json', 'Authorization': 'Beare
 async function apiFetch(url, options) {
   try {
     const response = await fetch(url, options);
+    if (response.status === 401 && !String(url).endsWith('/api/login')) {
+      sessionStorage.clear();
+      location.replace('login.html');
+    }
     if (response.status === 403) {
       try {
         const body = await response.clone().json();

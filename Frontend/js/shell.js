@@ -11,7 +11,7 @@
       </div>
     </div>
     <dialog id="shellPasswordDialog" aria-labelledby="passwordDialogTitle">
-      <form id="shellPasswordForm" onsubmit="return false">
+      <form id="shellPasswordForm">
         <div class="dlg-head">
           <h2 id="passwordDialogTitle">تغيير كلمة المرور</h2>
           <button type="button" class="btn-ghost" id="passwordClose" aria-label="إغلاق">✕</button>
@@ -45,6 +45,7 @@
   const dropdown = $('profileDropdown');
   const dialog = $('shellPasswordDialog');
   const form = $('shellPasswordForm');
+  form.addEventListener('submit', event => event.preventDefault());
   let username = sessionStorage.getItem('username') || '';
   let forced = false;
 

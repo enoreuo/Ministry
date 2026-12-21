@@ -1,5 +1,6 @@
 node_modules/
 .env
+logs/
 data/
 data_backup/
 tools/staging/

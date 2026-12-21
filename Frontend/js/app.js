@@ -16,6 +16,8 @@ if (requireRole('hr')) initializeEmployeePage();
 
 async function initializeEmployeePage() {
   const $ = id => document.getElementById(id);
+  $('form').addEventListener('submit', event => event.preventDefault());
+  $('archiveForm').addEventListener('submit', event => event.preventDefault());
   const PAGE_SIZE = 25;
   const DEGREE_TYPES = ['بكالوريوس', 'دبلوم عالي', 'ماجستير', 'دكتوراه'];
   const DATE_FIELDS = {
@@ -423,23 +425,28 @@ async function initializeEmployeePage() {
     currentPage = Number(button.dataset.page);
     loadEmployees(false);
   });
-  $('closeEmployee').onclick = $('closeEmployeeFooter').onclick = () => $('employeeDialog').close();
-  ['q', 'fno'].forEach(id => $(id).oninput = () => {
+  const closeEmployee = () => $('employeeDialog').close();
+  $('closeEmployee').addEventListener('click', closeEmployee);
+  $('closeEmployeeFooter').addEventListener('click', closeEmployee);
+  ['q', 'fno'].forEach(id => $(id).addEventListener('input', () => {
     if (id === 'fno') normalizeFormNoInput($('fno'));
     clearTimeout(timer);
     timer = setTimeout(() => loadEmployees(true), 300);
-  });
-  $('fg').onchange = $('status').onchange = $('sort').onchange = () => loadEmployees(true);
-  $('reset').onclick = () => {
+  }));
+  const reloadEmployees = () => loadEmployees(true);
+  $('fg').addEventListener('change', reloadEmployees);
+  $('status').addEventListener('change', reloadEmployees);
+  $('sort').addEventListener('change', reloadEmployees);
+  $('reset').addEventListener('click', () => {
     $('q').value = $('fno').value = $('fg').value = '';
     $('status').value = 'active';
     $('sort').value = 'seniority';
     loadEmployees(true);
-  };
+  });
 
   const dialog = $('dlg');
   const form = $('form');
-  $('addBtn').onclick = () => {
+  $('addBtn').addEventListener('click', () => {
     editingEmployeeId = null;
     editEtag = null;
     selectedEmployee = null;
@@ -447,8 +454,8 @@ async function initializeEmployeePage() {
     $('formTitle').textContent = 'إضافة موظف جديد';
     $('ferr').textContent = '';
     dialog.showModal();
-  };
-  $('editEmployee').onclick = async () => {
+  });
+  $('editEmployee').addEventListener('click', async () => {
     if (!selectedEmployee) return;
     try {
       const latest = await getEmployee(selectedEmployee.id);
@@ -462,8 +469,8 @@ async function initializeEmployeePage() {
     } catch (error) {
       toast(error.message);
     }
-  };
-  $('addQualification').onclick = () => addQualificationRow();
+  });
+  $('addQualification').addEventListener('click', () => addQualificationRow());
   $('quals').addEventListener('click', event => {
     const button = event.target.closest('.remove-qualification');
     if (button) button.closest('.qrow').remove();
@@ -482,9 +489,11 @@ async function initializeEmployeePage() {
     input.setRangeText(clean, input.selectionStart, input.selectionEnd, 'end');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  $('x').onclick = $('cancel').onclick = () => dialog.close();
+  const closeFormDialog = () => dialog.close();
+  $('x').addEventListener('click', closeFormDialog);
+  $('cancel').addEventListener('click', closeFormDialog);
 
-  $('save').onclick = async () => {
+  $('save').addEventListener('click', async () => {
     const employee = currentFormInput();
     const changed = changedFormFields(employee);
     const errorMessage = validateForm(employee, changed);
@@ -522,9 +531,9 @@ async function initializeEmployeePage() {
     } finally {
       $('save').disabled = false;
     }
-  };
+  });
 
-  $('archiveEmployee').onclick = () => {
+  $('archiveEmployee').addEventListener('click', () => {
     if (!selectedEmployee) return;
     $('archiveReason').value = '';
     $('archiveDate').value = today;
@@ -534,12 +543,14 @@ async function initializeEmployeePage() {
     $('archiveNoteWrap').hidden = true;
     $('archiveError').textContent = '';
     $('archiveDialog').showModal();
-  };
-  $('archiveReason').onchange = () => {
+  });
+  $('archiveReason').addEventListener('change', () => {
     $('archiveNoteWrap').hidden = $('archiveReason').value !== 'أخرى';
-  };
-  $('closeArchive').onclick = $('cancelArchive').onclick = () => $('archiveDialog').close();
-  $('confirmArchive').onclick = async () => {
+  });
+  const closeArchiveDialog = () => $('archiveDialog').close();
+  $('closeArchive').addEventListener('click', closeArchiveDialog);
+  $('cancelArchive').addEventListener('click', closeArchiveDialog);
+  $('confirmArchive').addEventListener('click', async () => {
     const reason = $('archiveReason').value;
     const date = $('archiveDate').value;
     const note = $('archiveNote').value.trim();
@@ -571,8 +582,8 @@ async function initializeEmployeePage() {
     } finally {
       $('confirmArchive').disabled = false;
     }
-  };
-  $('restoreEmployee').onclick = async () => {
+  });
+  $('restoreEmployee').addEventListener('click', async () => {
     if (!selectedEmployee || !confirm('هل تريد استرجاع هذا الموظف؟')) return;
     try {
       await restoreEmployeeRequest(selectedEmployee.id);
@@ -582,5 +593,5 @@ async function initializeEmployeePage() {
     } catch (error) {
       toast(error.message);
     }
-  };
+  });
 }

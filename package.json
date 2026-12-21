@@ -6,11 +6,15 @@
   "scripts": {
     "start": "node server/server.js",
     "init-db": "node server/init-db.js",
-    "create-user": "node server/create-user.js"
+    "create-user": "node server/create-user.js",
+    "reset-admin": "node server/reset-admin.js",
+    "test": "node --test"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "express": "^4.19.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "mssql": "^12.8.7"
   }
 }

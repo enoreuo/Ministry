@@ -38,6 +38,28 @@
   </section>
 
   <section class="card">
+    <h2 class="section-title">النسخ الاحتياطي</h2>
+    <div class="backup-settings">
+      <label class="backup-checkbox" for="backupEnabled"><input id="backupEnabled" type="checkbox"> تفعيل النسخ التلقائي</label>
+      <div><label for="backupTime">وقت النسخ اليومي</label><input id="backupTime" type="time"></div>
+      <div><label for="backupPath">مجلد الحفظ</label><input id="backupPath" dir="ltr"></div>
+      <div><label for="backupRetention">عدد النسخ المحفوظة</label><input id="backupRetention" type="number" min="1" max="365"></div>
+    </div>
+    <p class="form-hint backup-hint">يفضّل مسار على قرص أو جهاز مختلف عن قاعدة البيانات، ويجب أن يملك حساب خدمة SQL Server صلاحية الكتابة عليه.</p>
+    <div class="backup-actions">
+      <button type="button" class="btn" id="saveBackupSettings">حفظ الإعدادات</button>
+      <button type="button" class="btn-ghost" id="runBackupNow">نسخ احتياطي الآن</button>
+    </div>
+    <div class="backup-last" id="backupLastState" aria-live="polite">لا توجد عمليات نسخ احتياطي</div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>الوقت</th><th>النوع</th><th>المنفذ</th><th>الحالة</th><th>الحجم (MB)</th><th>الملاحظة</th></tr></thead>
+        <tbody id="backupRows"><tr><td colspan="6" class="empty">جارٍ التحميل...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
     <h2 class="section-title">سجل أحداث الحسابات</h2>
     <div class="admin-filters">
       <div><label for="auditUsername">اسم المستخدم</label><input id="auditUsername" type="search"></div>
@@ -67,7 +89,7 @@
 </main>
 
 <dialog id="createUserDialog" aria-labelledby="createUserTitle">
-  <form id="createUserForm" onsubmit="return false">
+  <form id="createUserForm">
     <div class="dlg-head"><h2 id="createUserTitle">إنشاء حساب موارد بشرية</h2><button type="button" class="btn-ghost" id="closeCreateUser">✕</button></div>
     <div class="dlg-body">
       <div class="field"><label for="newUsername">اسم المستخدم</label><input id="newUsername" minlength="3" maxlength="50" autocomplete="off"></div>
