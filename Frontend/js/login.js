@@ -9,7 +9,8 @@ async function submitLogin() {
   go.textContent = 'جارٍ الدخول...';
   try {
     const result = await login(usernameInput.value.trim(), passwordInput.value);
-    location.href = result.role === 'hr' ? 'index.html' : 'admin.html';
+    location.href = result.role === 'hr' ? 'index.html' :
+      result.role === 'hr_manager' ? 'manager.html' : 'admin.html';
   } catch (error) {
     errorMessage.textContent = error.message;
     go.disabled = false;

@@ -19,7 +19,10 @@ async function initializeAdminPage() {
     account_deactivate: 'تعطيل حساب',
     account_activate: 'تفعيل حساب',
     password_change: 'تغيير كلمة المرور',
-    password_change_failed: 'فشل تغيير كلمة المرور'
+    password_change_failed: 'فشل تغيير كلمة المرور',
+    username_change: 'تغيير اسم المستخدم',
+    username_change_failed: 'فشل تغيير اسم المستخدم',
+    dashboard_export: 'تصدير بيانات'
   };
   const namePattern = /^[\p{L}\p{M} .()\/\-']+$/u;
   let auditPage = 1;
@@ -61,7 +64,7 @@ async function initializeAdminPage() {
       $('accountRows').innerHTML = users.length ? users.map(user => `
         <tr>
           <td>${esc(user.username)}</td><td>${esc(user.displayName)}</td>
-          <td>${user.role === 'supervisor' ? 'مشرف' : 'موارد بشرية'}</td>
+          <td>${user.role === 'supervisor' ? 'مشرف' : user.role === 'hr_manager' ? 'مدير موارد بشرية' : 'موارد بشرية'}</td>
           <td><span class="status-badge ${user.isActive ? 'is-active' : 'is-disabled'}">${user.isActive ? 'نشط' : 'معطّل'}</span></td>
           <td>${user.mustChangePassword ? 'نعم' : 'لا'}</td>
           <td>${esc(localDate(user.createdAt))}</td><td>${esc(localDate(user.lastLogin))}</td>
@@ -70,6 +73,8 @@ async function initializeAdminPage() {
             <button type="button" class="btn-ghost" data-action="${user.isActive ? 'deactivate' : 'activate'}" data-id="${user.id}">
               ${user.isActive ? 'تعطيل' : 'تفعيل'}
             </button>
+          </div>` : user.role === 'hr_manager' ? `<div class="account-actions">
+            <button type="button" class="btn-ghost" data-action="reset" data-id="${user.id}">إعادة تعيين كلمة المرور</button>
           </div>` : '<span class="muted">للعرض فقط</span>'}</td>
         </tr>`).join('') : '<tr><td colspan="8" class="empty">لا توجد حسابات</td></tr>';
     } catch (error) {

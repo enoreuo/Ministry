@@ -65,7 +65,7 @@ BEGIN
     Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     Username NVARCHAR(50) NOT NULL UNIQUE,
     DisplayName NVARCHAR(100) NOT NULL,
-    Role NVARCHAR(10) NOT NULL CHECK (Role IN ('supervisor','hr')),
+    Role NVARCHAR(10) NOT NULL,
     PasswordSalt NVARCHAR(64) NOT NULL,
     PasswordHash NVARCHAR(256) NOT NULL,
     IsActive BIT NOT NULL DEFAULT 1,
@@ -73,6 +73,29 @@ BEGIN
     CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
   );
 END;
+GO
+DECLARE @roleConstraint SYSNAME;
+DECLARE @dropRoleConstraint NVARCHAR(MAX);
+WHILE EXISTS (
+  SELECT 1 FROM sys.check_constraints
+  WHERE parent_object_id = OBJECT_ID(N'dbo.App_Users')
+    AND definition LIKE N'%Role%'
+)
+BEGIN
+  SELECT TOP (1) @roleConstraint = name
+  FROM sys.check_constraints
+  WHERE parent_object_id = OBJECT_ID(N'dbo.App_Users')
+    AND definition LIKE N'%Role%';
+  SET @dropRoleConstraint = N'ALTER TABLE dbo.App_Users DROP CONSTRAINT ' + QUOTENAME(@roleConstraint);
+  EXEC(@dropRoleConstraint);
+END;
+IF NOT EXISTS (
+  SELECT 1 FROM sys.check_constraints
+  WHERE parent_object_id = OBJECT_ID(N'dbo.App_Users')
+    AND name = N'CK_App_Users_Role'
+)
+  ALTER TABLE dbo.App_Users ADD CONSTRAINT CK_App_Users_Role
+    CHECK (Role IN ('supervisor', 'hr', 'hr_manager'));
 GO
 IF COL_LENGTH(N'dbo.App_Users', N'MustChangePassword') IS NULL
   ALTER TABLE dbo.App_Users ADD MustChangePassword BIT NOT NULL

@@ -17,6 +17,7 @@ const { RANK_CTE, SORTS } = require('./seniority');
 const { generateTemporaryPassword, validatePasswordChange } = require('./passwords');
 const { createLoginGuard } = require('./login-guard');
 const { validateBackupSettings } = require('./backup-settings');
+const { createDashboardRouter } = require('./dashboard');
 const {
   getSettings: getBackupSettings, saveSettings: saveBackupSettings, runBackup, startScheduler,
   getBackupHistory
@@ -172,6 +173,76 @@ app.post('/api/me/password', auth, asyncRoute(async (req, res) => {
     res.json({ ok: true, mustChangePassword: false });
   } catch (error) {
     try { await transaction.rollback(); } catch (rollbackError) { reportError(rollbackError); }
+    throw error;
+  }
+}));
+
+function normalizeUsername(value) {
+  if (typeof value !== 'string') return null;
+  const username = value.trim().toLowerCase();
+  return /^[a-z0-9._-]{3,50}$/.test(username) ? username : null;
+}
+
+app.post('/api/me/username', auth, requireRole('hr_manager'), asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+  const newUsername = normalizeUsername(body.newUsername);
+
+  const pool = await getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  try {
+    const result = await new sql.Request(transaction)
+      .input('id', sql.Int, req.user.id)
+      .query(`SELECT Id, Username, PasswordSalt, PasswordHash, IsActive
+        FROM dbo.App_Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id`);
+    const account = result.recordset[0];
+    if (!account || !account.IsActive ||
+        !verifyPassword(currentPassword, account.PasswordSalt, account.PasswordHash)) {
+      await transaction.rollback();
+      await new Promise(resolve => setTimeout(resolve, 600));
+      await writeAudit(req.user.username, 'account', 'username_change_failed');
+      return res.status(400).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+    }
+    if (!newUsername) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'اسم المستخدم يجب أن يكون من 3 إلى 50 حرفاً إنجليزياً أو رقماً أو . _ -' });
+    }
+    if (newUsername === account.Username.toLowerCase()) {
+      await transaction.rollback();
+      return res.status(400).json({ error: 'اسم المستخدم الجديد يجب أن يختلف عن الحالي' });
+    }
+
+    const duplicate = await new sql.Request(transaction)
+      .input('username', sql.NVarChar(50), newUsername)
+      .input('id', sql.Int, req.user.id)
+      .query(`SELECT TOP (1) Id FROM dbo.App_Users WITH (UPDLOCK, HOLDLOCK)
+        WHERE LOWER(Username) = @username AND Id <> @id`);
+    if (duplicate.recordset.length) {
+      await transaction.rollback();
+      return res.status(409).json({ error: 'اسم المستخدم الجديد مستخدم بالفعل' });
+    }
+
+    await new sql.Request(transaction)
+      .input('id', sql.Int, req.user.id)
+      .input('username', sql.NVarChar(50), newUsername)
+      .query('UPDATE dbo.App_Users SET Username = @username WHERE Id = @id');
+    await writeAudit(account.Username, 'account', 'username_change',
+      null, `${account.Username} ← ${newUsername}`, transaction);
+    await transaction.commit();
+
+    revokeUserSessions(req.user.id, req.sessionToken);
+    req.user.username = newUsername;
+    req.authSession.user.username = newUsername;
+    res.json({
+      username: newUsername,
+      displayName: req.user.displayName,
+      role: req.user.role,
+      mustChangePassword: Boolean(req.authSession.mustChange)
+    });
+  } catch (error) {
+    try { await transaction.rollback(); } catch (rollbackError) { reportError(rollbackError); }
+    if (isDuplicateUsername(error)) return res.status(409).json({ error: 'اسم المستخدم الجديد مستخدم بالفعل' });
     throw error;
   }
 }));
@@ -386,6 +457,24 @@ async function employeeRecord(executor, id, lock = false) {
   return result.recordset[0] || null;
 }
 
+async function employeeHistory(executor, id) {
+  const result = await new sql.Request(executor).input('id', sql.Int, id).query(`SELECT Ts AS timestamp,
+    Username AS username, Action AS action, Detail AS detail
+    FROM dbo.App_Audit WHERE Category = 'employee' AND EmployeeId = @id
+    ORDER BY Ts DESC, Id DESC`);
+  return result.recordset.map(row => ({
+    timestamp: new Date(row.timestamp).toISOString(),
+    username: row.username,
+    action: row.action,
+    detail: row.detail
+  }));
+}
+
+app.use('/api/manager', createDashboardRouter({
+  auth, requireRole, asyncRoute, employeeRecord, loadQualifications, employeeFromRow,
+  employeeHistory, writeAudit
+}));
+
 function warningMessages(employee, duplicateFormNo) {
   const warnings = [];
   if (employee.hireDate && employee.lastPromotionDate && employee.lastPromotionDate < employee.hireDate) {
@@ -460,16 +549,7 @@ app.get('/api/employees/:id/history', ...hrOnly, asyncRoute(async (req, res) => 
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'معرف الموظف غير صحيح' });
   const pool = await getPool();
-  const result = await pool.request().input('id', sql.Int, id).query(`SELECT Ts AS timestamp,
-    Username AS username, Action AS action, Detail AS detail
-    FROM dbo.App_Audit WHERE Category = 'employee' AND EmployeeId = @id
-    ORDER BY Ts DESC, Id DESC`);
-  res.json(result.recordset.map(row => ({
-    timestamp: new Date(row.timestamp).toISOString(),
-    username: row.username,
-    action: row.action,
-    detail: row.detail
-  })));
+  res.json(await employeeHistory(pool, id));
 }));
 
 async function checkFormNoDuplicate(executor, formNo, excludeId = null) {
@@ -736,12 +816,14 @@ function accountId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-async function loadHrAccount(transaction, id) {
+async function loadHrAccount(transaction, id, allowManager = false) {
   const result = await new sql.Request(transaction).input('id', sql.Int, id).query(`SELECT Id, Username, Role
     FROM dbo.App_Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id`);
   const user = result.recordset[0];
   if (!user) return { status: 404, error: 'الحساب غير موجود' };
-  if (user.Role !== 'hr') return { status: 403, error: 'لا يمكن تنفيذ هذا الإجراء على حساب مشرف' };
+  if (user.Role !== 'hr' && !(allowManager && user.Role === 'hr_manager')) {
+    return { status: 403, error: 'لا يمكن تنفيذ هذا الإجراء على هذا الحساب' };
+  }
   return { user };
 }
 
@@ -771,14 +853,20 @@ app.get('/api/admin/users', ...supervisorOnly, asyncRoute(async (_req, res) => {
 
 app.post('/api/admin/users', ...supervisorOnly, asyncRoute(async (req, res) => {
   const body = req.body || {};
-  const usernameInput = typeof body.username === 'string' ? body.username.trim() : '';
-  const username = usernameInput.toLowerCase();
-  if (!/^[a-z0-9._-]{3,50}$/.test(username)) {
+  const username = normalizeUsername(body.username);
+  if (!username) {
     return res.status(400).json({ error: 'اسم المستخدم يجب أن يكون من 3 إلى 50 حرفاً إنجليزياً أو رقماً أو . _ -' });
   }
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
   const nameError = validatePersonName(displayName, 'الاسم الظاهر');
   if (nameError) return res.status(400).json({ error: nameError });
+  const role = body.role === undefined ? 'hr' : body.role;
+  if (role === 'hr_manager') {
+    return res.status(403).json({ error: 'لا يمكن للمشرف إنشاء حساب مدير موارد بشرية' });
+  }
+  if (role !== 'hr') {
+    return res.status(400).json({ error: 'الدور الوحيد المتاح للإنشاء هو موارد بشرية' });
+  }
 
   const temporaryPassword = generateTemporaryPassword();
   const { salt, hash } = hashPassword(temporaryPassword);
@@ -797,7 +885,7 @@ app.post('/api/admin/users', ...supervisorOnly, asyncRoute(async (req, res) => {
     const inserted = await new sql.Request(transaction)
       .input('username', sql.NVarChar(50), username)
       .input('displayName', sql.NVarChar(100), displayName)
-      .input('role', sql.NVarChar(10), 'hr')
+      .input('role', sql.NVarChar(10), role)
       .input('salt', sql.NVarChar(64), salt)
       .input('hash', sql.NVarChar(256), hash)
       .query(`INSERT INTO dbo.App_Users
@@ -807,7 +895,7 @@ app.post('/api/admin/users', ...supervisorOnly, asyncRoute(async (req, res) => {
     await writeAudit(req.user.username, 'account', 'account_create', null, username, transaction);
     await transaction.commit();
     res.status(201).json({
-      user: { id: inserted.recordset[0].id, username, displayName, role: 'hr', isActive: true, mustChangePassword: true },
+      user: { id: inserted.recordset[0].id, username, displayName, role, isActive: true, mustChangePassword: true },
       temporaryPassword
     });
   } catch (error) {
@@ -824,7 +912,7 @@ app.post('/api/admin/users/:id/reset-password', ...supervisorOnly, asyncRoute(as
   const transaction = new sql.Transaction(pool);
   await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
-    const target = await loadHrAccount(transaction, id);
+    const target = await loadHrAccount(transaction, id, true);
     if (target.error) {
       await transaction.rollback();
       return res.status(target.status).json({ error: target.error });
@@ -949,6 +1037,7 @@ app.get('/api/admin/backup/history', ...supervisorOnly, asyncRoute(async (_req, 
 }));
 
 app.use(express.static(path.join(__dirname, '..', 'Frontend')));
+app.get('/dashboard.html', (_req, res) => res.redirect('/manager.html'));
 app.get('/', (_req, res) => res.redirect('/login.html'));
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && error.status === 400) {

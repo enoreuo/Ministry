@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MANAGER</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="manager.html" aria-label="MANAGER">
+    <span class="brand-mark" aria-hidden="true">م</span>
+    <span><strong>وزارة الحكم الاتحادي والتنمية الريفية</strong><small>MANAGER</small></span>
+  </a>
+  <div id="userShell"></div>
+</header>
+<main>
+  <div class="bar">
+    <div class="page-heading">
+      <h1>MANAGER</h1>
+      <p>مؤشرات وبيانات للقراءة فقط.</p>
+    </div>
+  </div>
+
+  <section class="card manager-search" aria-labelledby="managerSearchTitle">
+    <h2 class="section-title" id="managerSearchTitle">البحث عن موظف</h2>
+    <div class="manager-search-row">
+      <label class="sr-only" for="employeeSearch">الاسم أو رقم الاستمارة</label>
+      <input id="employeeSearch" type="search" autocomplete="off" placeholder="الاسم أو رقم الاستمارة">
+      <button type="button" class="btn-ghost" id="clearSearch">مسح</button>
+    </div>
+    <div class="search-results" id="searchResults" role="listbox" aria-label="نتائج البحث" hidden></div>
+    <div class="manager-search-error" id="searchError" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="manager-state" id="managerError" role="alert" hidden>
+    <span></span><button type="button" class="btn-ghost" id="retryDashboard">إعادة المحاولة</button>
+  </div>
+  <section class="manager-metrics" aria-label="ملخص الموارد البشرية">
+    <article class="card metric-card"><div class="metric-heading"><h2>الموظفون النشطون</h2>
+      <button type="button" class="export-btn" data-export="activeEmployees" aria-label="تصدير الموظفين النشطين">تصدير</button></div>
+      <strong class="metric-value" id="activeCount">—</strong></article>
+    <article class="card metric-card"><div class="metric-heading"><h2>مؤرشفون هذا العام</h2>
+      <button type="button" class="export-btn" data-export="archivedThisYear" aria-label="تصدير المؤرشفين هذا العام">تصدير</button></div>
+      <strong class="metric-value" id="archivedThisYear">—</strong></article>
+    <article class="card metric-card"><div class="metric-heading"><h2>إجمالي المؤرشفين</h2>
+      <button type="button" class="export-btn" data-export="archivedTotal" aria-label="تصدير إجمالي المؤرشفين">تصدير</button></div>
+      <strong class="metric-value" id="archivedTotal">—</strong></article>
+  </section>
+
+  <section class="manager-charts" aria-label="الرسوم البيانية">
+    <article class="card chart-card"><div class="chart-heading"><div><h2>الدرجات</h2><p>للموظفين النشطين</p></div>
+      <button type="button" class="export-btn" data-export="byGrade">تصدير</button></div><div class="chart-content" id="chartGrades"></div></article>
+    <article class="card chart-card"><div class="chart-heading"><div><h2>المؤهلات</h2><p>للموظفين النشطين</p></div>
+      <button type="button" class="export-btn" data-export="byQualification" data-qualification-export>تصدير</button></div>
+      <div class="chart-toggle" role="group" aria-label="طريقة عرض المؤهلات">
+        <button type="button" class="btn-ghost is-selected" data-qualification-view="total" aria-pressed="true">الإجمالي</button>
+        <button type="button" class="btn-ghost" data-qualification-view="grade" aria-pressed="false">حسب الدرجة</button>
+      </div><div class="chart-content" id="chartQualifications"></div></article>
+    <article class="card chart-card"><div class="chart-heading"><div><h2>الولايات</h2><p>للموظفين النشطين</p></div>
+      <button type="button" class="export-btn" data-export="byState">تصدير</button></div><div class="chart-content" id="chartStates"></div></article>
+    <article class="card chart-card"><div class="chart-heading"><div><h2>التعيينات في كل سنة</h2><p>للموظفين النشطين</p></div>
+      <button type="button" class="export-btn" data-export="hiresPerYear">تصدير</button></div><div class="chart-content" id="chartHires"></div></article>
+    <article class="card chart-card"><div class="chart-heading"><div><h2>أسباب الأرشفة</h2><p>لكل الأرشيف</p></div>
+      <button type="button" class="export-btn" data-export="archiveReasons">تصدير</button></div><div class="chart-content" id="chartArchiveReasons"></div></article>
+  </section>
+</main>
+
+<dialog id="employeeDialog" aria-labelledby="employeeTitle">
+  <div class="dlg-head"><h2 id="employeeTitle">ملف الموظف</h2><button type="button" class="btn-ghost" data-close-dialog="employeeDialog" aria-label="إغلاق">✕</button></div>
+  <div class="dlg-body" id="employeeDetails"></div>
+  <div class="dlg-foot"><button type="button" class="btn-ghost" data-close-dialog="employeeDialog">إغلاق</button></div>
+</dialog>
+
+<div class="toast" id="managerToast" role="status" aria-live="polite"></div>
+<script src="js/api.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/manager.js"></script>
+</body>
+</html>
